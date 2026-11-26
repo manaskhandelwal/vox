@@ -12,7 +12,8 @@ from vox.uia.snapshot import Element
 
 
 class Router:
-    def __init__(self, base: str = config.ROUTER_BASE, adapter: Path | None = None, device: str | None = None):
+    def __init__(self, base: str = config.ROUTER_BASE, adapter: Path | None = None, device: str | None = None,
+                 with_tools: bool | None = None):
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
@@ -29,12 +30,15 @@ class Router:
         self.stop_ids = [i for i in {self.tok.convert_tokens_to_ids(RESP_START),
                                      self.tok.convert_tokens_to_ids("<end_of_turn>"),
                                      self.tok.eos_token_id} if isinstance(i, int) and i >= 0]
+        # Fine-tuned adapters are trained without tool declarations in the prompt.
+        self.with_tools = (adapter is None) if with_tools is None else with_tools
         self.last_ms = 0.0
         self.last_raw = ""
 
     def prompt_ids(self, text: str, window: str, elements: list[Element]):
         return self.tok.apply_chat_template(
-            build_messages(text, window, elements), tools=TOOLS, add_generation_prompt=True,
+            build_messages(text, window, elements), tools=TOOLS if self.with_tools else None,
+            add_generation_prompt=True,
             return_tensors="pt", return_dict=True,
         )
 
@@ -51,3 +55,17 @@ class Router:
         self.last_raw = self.tok.decode(gen, skip_special_tokens=False)
         self.last_ms = (time.perf_counter() - t0) * 1000
         return parse_output(self.last_raw)
+
+    def route_batch(self, items: list[tuple[str, str, list[Element]]], max_new_tokens: int = 96) -> list[list[Call]]:
+        """Greedy decode several prompts at once (left padding). Used by the evaluator."""
+        import torch
+
+        prompts = [self.tok.apply_chat_template(build_messages(t, w, e), tools=TOOLS if self.with_tools else None,
+                                                add_generation_prompt=True, tokenize=False) for t, w, e in items]
+        self.tok.padding_side = "left"
+        enc = self.tok(prompts, return_tensors="pt", padding=True, add_special_tokens=False).to(self.device)
+        with torch.inference_mode():
+            out = self.model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False,
+                                      eos_token_id=self.stop_ids, pad_token_id=self.tok.pad_token_id)
+        gen = out[:, enc["input_ids"].shape[1]:]
+        return [parse_output(self.tok.decode(g, skip_special_tokens=False)) for g in gen]
