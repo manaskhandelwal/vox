@@ -7,6 +7,6 @@ models/
 runs/
 *.onnx
 *.bin
-runs_install*.log
+runs_*.log
 data/
 !data/slots/
