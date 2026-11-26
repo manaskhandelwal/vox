@@ -57,6 +57,11 @@ def _snap_path(value: str, paths: list[Path], threshold: int) -> str:
     p = Path(value)
     if p.is_absolute() and p.exists():
         return value
+    # "report.pdf" should not snap to report.docx when a .pdf candidate exists.
+    if p.suffix:
+        same_ext = [q for q in paths if q.suffix.lower() == p.suffix.lower()]
+        if same_ext:
+            paths = same_ext
     # Compare against the name and "parent name" (people say "cloud assignments" for .../cloud/assignments).
     names = [(q.stem if q.suffix else q.name, f"{q.parent.name} {q.stem if q.suffix else q.name}") for q in paths]
     target = _norm(p.stem if p.suffix else value)
