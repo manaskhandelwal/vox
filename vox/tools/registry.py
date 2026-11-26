@@ -73,7 +73,27 @@ TIER1_NAMES = {t["function"]["name"] for t in TIER1}
 TIER2_NAMES = {t["function"]["name"] for t in TIER2}
 _SCHEMA = {t["function"]["name"]: t["function"]["parameters"] for t in TOOLS}
 
-DESTRUCTIVE_KEYS = ("alt+f4", "ctrl+w", "delete", "shift+delete")
+# Combos (as normalised key sets) that close, delete or lock without asking.
+DESTRUCTIVE_COMBOS = [{"alt", "f4"}, {"ctrl", "w"}, {"ctrl", "shift", "w"}, {"ctrl", "f4"}, {"delete"},
+                      {"ctrl", "d"}, {"win", "l"}]
+_KEY_ALIAS = {"del": "delete", "control": "ctrl", "windows": "win", "super": "win", "cmd": "win",
+              "return": "enter", "esc": "escape"}
+DESTRUCTIVE_WORDS = ("send", "delete", "remove", "discard", "uninstall", "close", "sign out", "log out",
+                     "empty", "erase", "reset", "format", "unsubscribe", "trash", "submit", "pay", "buy", "purchase")
+
+
+def key_sets(keys: str) -> list[set[str]]:
+    """'Ctrl + Shift+W, del' -> [{'ctrl','shift','w'}, {'delete'}]"""
+    out = []
+    for combo in str(keys).lower().split(","):
+        parts = [_KEY_ALIAS.get(k.strip(), k.strip()) for k in combo.split("+") if k.strip()]
+        if parts:
+            out.append(set(parts))
+    return out
+
+
+def is_enter(call: Call) -> bool:
+    return call.name == "press_keys" and any(ks == {"enter"} for ks in key_sets(call.args.get("keys", "")))
 
 
 def schema(name: str) -> dict:
@@ -111,8 +131,8 @@ def is_destructive(call: Call) -> bool:
     if call.name in {"delete_file", "close_app", "lock_screen"}:
         return True
     if call.name == "press_keys":
-        keys = str(call.args.get("keys", "")).lower().replace(" ", "")
-        return any(k in keys.split(",") or keys == k or keys.endswith(k) for k in DESTRUCTIVE_KEYS)
+        # A combo is destructive if it contains a destructive combo (shift+delete contains delete).
+        return any(d <= ks for ks in key_sets(call.args.get("keys", "")) for d in DESTRUCTIVE_COMBOS)
     if call.name in {"type_text", "type_into"}:
-        return bool(call.args.get("submit"))
+        return bool(call.args.get("submit")) or "\n" in str(call.args.get("text", ""))
     return False

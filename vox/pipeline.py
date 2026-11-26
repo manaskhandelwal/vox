@@ -10,7 +10,7 @@ from vox.calls import Call
 from vox.grounding.entities import EntityIndex
 from vox.grounding.snapper import snap_calls
 from vox.tools import system
-from vox.tools.registry import TIER1_NAMES, TIER2_NAMES, is_destructive
+from vox.tools.registry import DESTRUCTIVE_WORDS, TIER1_NAMES, TIER2_NAMES, is_destructive, is_enter
 from vox.uia.actions import execute_uia
 from vox.uia.rag import top_k_elements
 
@@ -29,15 +29,26 @@ class Result:
     window: str = ""
 
 
+NO_WORDS = {"no", "nope", "nah", "not", "don't", "dont", "cancel", "stop", "wait", "never", "unsure", "maybe"}
+
+
 def is_yes(text: str) -> bool:
-    t = text.lower().strip(" .!?,")
-    if not t or t.startswith("no") or "don't" in t or "cancel" in t or "stop" in t:
+    """Yes only if a yes-word appears as whole words and nothing hedges or negates."""
+    import re
+
+    words = re.findall(r"[a-z']+", (text or "").lower())
+    if not words or any(w in NO_WORDS for w in words):
         return False
-    return any(t == w or t.startswith(w + " ") or f" {w}" in f" {t}" for w in YES_WORDS)
+    joined = " " + " ".join(words) + " "
+    return any(f" {w} " in joined for w in YES_WORDS)
 
 
 def describe_target(call: Call) -> str:
     a = call.args
+    if call.name == "delete_file":
+        f = system.resolve_file(a.get("path", ""))
+        if f is not None:
+            return f"{f.name} in {f.parent.name or f.parent}"
     if "path" in a:
         return Path(a["path"]).name or a["path"]
     if "name" in a:
@@ -56,6 +67,33 @@ def confirm_prompt(call: Call) -> str:
     if call.name in {"type_text", "type_into"}:
         return f"{v} \"{call.args.get('text', '')}\"?"
     return f"{v} {describe_target(call)}?"
+
+
+def _risky_label(name: str) -> bool:
+    import re
+
+    n = (name or "").lower()
+    return any(re.search(r"\b" + re.escape(w) + r"\b", n) for w in DESTRUCTIVE_WORDS)
+
+
+def confirmation_needed(calls: list[Call], i: int, by_id: dict, window: str = "") -> str | None:
+    """Spoken question to ask before calls[i], or None if it is safe to run."""
+    call = calls[i]
+    if call.name in {"click", "select_option"}:
+        el = by_id.get(call.args.get("element_id"))
+        label = el.name if el is not None else ""
+        if el is not None and (_risky_label(label) or _risky_label(getattr(el, "automation_id", ""))):
+            where = f" in {window}" if window else ""
+            return f'Click "{label}"{where}?'
+        return None
+    if call.name in {"type_text", "type_into"}:
+        followed_by_enter = i + 1 < len(calls) and is_enter(calls[i + 1])
+        if is_destructive(call) or followed_by_enter:
+            return f'Type and send "{call.args.get("text", "").strip()}"?'
+        return None
+    if is_enter(call) and i > 0 and calls[i - 1].name in {"type_text", "type_into"}:
+        return None  # already confirmed together with the typing
+    return confirm_prompt(call) if is_destructive(call) else None
 
 
 class Pipeline:
@@ -125,8 +163,12 @@ class Pipeline:
         t = time.perf_counter()
         by_id = {e.id: e for e in shown}
         replies = []
-        for call in calls:
-            if is_destructive(call) and not self.confirm(confirm_prompt(call)):
+        for i, call in enumerate(calls):
+            if call.name == "delete_file" and system.resolve_file(call.args.get("path", "")) is None:
+                replies.append(system.UNKNOWN_FILE)
+                break
+            question = confirmation_needed(calls, i, by_id, window)
+            if question and not self.confirm(question):
                 replies.append(CANCELLED)
                 break
             try:

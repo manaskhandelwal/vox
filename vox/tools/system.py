@@ -17,7 +17,31 @@ from vox.tools.registry import TIER1_NAMES
 notify: Callable[[str], None] = lambda text: print(f"[vox] {text}")
 app_paths: dict[str, str] = {}
 last_opened: list[Path] = []
-selected_path_provider: Callable[[], str | None] = lambda: None
+
+
+def explorer_selection() -> str | None:
+    """Path of the single item selected in the foreground File Explorer window, if any."""
+    try:
+        import ctypes
+
+        import comtypes.client
+
+        hwnd = ctypes.windll.user32.GetForegroundWindow()
+        shell = comtypes.client.CreateObject("Shell.Application", dynamic=True)
+        wins = shell.Windows()
+        for i in range(wins.Count):
+            w = wins.Item(i)
+            if w is not None and int(w.HWND) == int(hwnd):
+                items = w.Document.SelectedItems()
+                if items.Count == 1:
+                    return str(items.Item(0).Path)
+    except Exception:
+        return None
+    return None
+
+
+selected_path_provider: Callable[[], str | None] = explorer_selection
+UNKNOWN_FILE = "I don't know which file you mean."
 
 _PROC_NAMES = {
     "notepad": "notepad.exe", "calculator": "CalculatorApp.exe", "google chrome": "chrome.exe",
@@ -48,6 +72,19 @@ def _resolve_path(p: str) -> Path:
     if key in _KNOWN_FOLDERS:
         return _KNOWN_FOLDERS[key]
     return Path(os.path.expandvars(os.path.expanduser(p)))
+
+
+def resolve_file(p: str) -> Path | None:
+    """Target of delete_file: the Explorer selection for "selected", else an existing absolute file.
+    Never a folder, never a guess relative to the working directory."""
+    if p == "selected":
+        sel = selected_path_provider()
+        path = Path(sel) if sel else None
+    else:
+        path = Path(os.path.expandvars(os.path.expanduser(p)))
+    if path is None or not path.is_absolute() or not path.is_file():
+        return None
+    return path
 
 
 def _keys(combo: str) -> None:
@@ -122,7 +159,9 @@ def execute_system(call: Call, dry_run: bool = False) -> str:
             _launch(f"search-ms:query={quote_plus(a['query'])}&crumb=location:{Path.home()}")
         return f"Searching for {a['query']}"
     if n == "delete_file":
-        path = _resolve_path(a["path"])
+        path = resolve_file(a["path"])
+        if path is None:
+            return UNKNOWN_FILE
         if run:
             from send2trash import send2trash
 

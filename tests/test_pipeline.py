@@ -51,7 +51,7 @@ def test_confirm_names_snapped_file(tmp_path: Path):
     idx = EntityIndex.build(roots=[tmp_path], scan_start_menu=False)
     p, prompts = _pipe([Call("delete_file", {"path": "report final"})], confirm=lambda p: False, index=idx)
     p.handle_text("delete report final")
-    assert prompts == ["Delete report_final.pdf?"]
+    assert prompts == [f"Delete report_final.pdf in {tmp_path.name}?"]
 
 
 def test_chained_in_order_and_timings():
