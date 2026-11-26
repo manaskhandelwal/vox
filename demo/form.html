@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Vox Demo – Event Registration</title>
+<style>body{font-family:Segoe UI,sans-serif;max-width:520px;margin:30px auto}label{display:block;margin:10px 0}input,select,textarea{width:100%;padding:6px}</style></head><body>
+<h1>Hackathon Registration</h1><form aria-label="Registration form" onsubmit="event.preventDefault();done.textContent='Registered!'">
+<label>Full name<input id="name"></label><label>College<input id="college"></label><label>Phone number<input id="phone"></label>
+<label>Track<select id="track"><option>AI</option><option>Web</option><option>Cloud</option><option>Hardware</option></select></label>
+<fieldset><legend>T-shirt size</legend><label><input type="radio" name="s" style="width:auto">Small</label><label><input type="radio" name="s" style="width:auto">Medium</label><label><input type="radio" name="s" style="width:auto">Large</label></fieldset>
+<label>Why do you want to join?<textarea id="why"></textarea></label><label><input type="checkbox" style="width:auto"> I agree to the rules</label>
+<button type="submit">Register</button> <button type="reset">Clear form</button></form><p id="done" role="status"></p></body></html>
