@@ -1,0 +1,201 @@
+"""Tier-1 system tool executors. Every function honours dry_run (no side effects)."""
+from __future__ import annotations
+
+import os
+import subprocess
+import threading
+import time
+import webbrowser
+from pathlib import Path
+from typing import Callable
+from urllib.parse import quote_plus
+
+from vox.calls import Call
+from vox.tools.registry import TIER1_NAMES
+
+# Optional hooks set by the pipeline (e.g. speak timer alerts, resolve app paths).
+notify: Callable[[str], None] = lambda text: print(f"[vox] {text}")
+app_paths: dict[str, str] = {}
+last_opened: list[Path] = []
+selected_path_provider: Callable[[], str | None] = lambda: None
+
+_PROC_NAMES = {
+    "notepad": "notepad.exe", "calculator": "CalculatorApp.exe", "google chrome": "chrome.exe",
+    "chrome": "chrome.exe", "microsoft edge": "msedge.exe", "edge": "msedge.exe", "spotify": "Spotify.exe",
+    "file explorer": "explorer.exe", "visual studio code": "Code.exe", "code": "Code.exe",
+    "word": "WINWORD.EXE", "excel": "EXCEL.EXE", "powerpoint": "POWERPNT.EXE", "paint": "mspaint.exe",
+}
+_BUILTIN_LAUNCH = {
+    "notepad": "notepad.exe", "calculator": "calc.exe", "paint": "mspaint.exe",
+    "file explorer": "explorer.exe", "settings": "ms-settings:", "task manager": "taskmgr.exe",
+    "command prompt": "cmd.exe", "snipping tool": "ms-screenclip:",
+}
+_KNOWN_FOLDERS = {
+    "desktop": Path.home() / "Desktop", "documents": Path.home() / "Documents",
+    "downloads": Path.home() / "Downloads", "pictures": Path.home() / "Pictures",
+    "music": Path.home() / "Music", "videos": Path.home() / "Videos",
+}
+
+
+def _resolve_path(p: str) -> Path:
+    if p == "selected":
+        sel = selected_path_provider()
+        if sel:
+            return Path(sel)
+        if last_opened:
+            return last_opened[-1]
+    key = p.lower().strip()
+    if key in _KNOWN_FOLDERS:
+        return _KNOWN_FOLDERS[key]
+    return Path(os.path.expandvars(os.path.expanduser(p)))
+
+
+def _keys(combo: str) -> None:
+    import keyboard
+
+    keyboard.send(combo)
+
+
+def _set_volume(level: int) -> None:
+    from pycaw.pycaw import AudioUtilities
+
+    dev = AudioUtilities.GetSpeakers()
+    dev.EndpointVolume.SetMasterVolumeLevelScalar(level / 100.0, None)
+
+
+def _mute(on: bool) -> None:
+    from pycaw.pycaw import AudioUtilities
+
+    AudioUtilities.GetSpeakers().EndpointVolume.SetMute(1 if on else 0, None)
+
+
+def _dark_mode(on: bool) -> None:
+    import winreg
+
+    key = winreg.OpenKey(
+        winreg.HKEY_CURRENT_USER,
+        r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", 0, winreg.KEY_SET_VALUE,
+    )
+    for name in ("AppsUseLightTheme", "SystemUsesLightTheme"):
+        winreg.SetValueEx(key, name, 0, winreg.REG_DWORD, 0 if on else 1)
+    winreg.CloseKey(key)
+
+
+def _launch(target: str) -> None:
+    os.startfile(target)  # noqa: S606 - intended
+
+
+def execute_system(call: Call, dry_run: bool = False) -> str:
+    n, a = call.name, call.args
+    if n not in TIER1_NAMES:
+        raise ValueError(f"not a tier-1 tool: {n}")
+    run = not dry_run
+
+    if n == "open_app":
+        name = a["name"]
+        target = app_paths.get(name) or _BUILTIN_LAUNCH.get(name.lower()) or name
+        if run:
+            _launch(target)
+        return f"Opening {name}"
+    if n == "close_app":
+        name = a["name"]
+        exe = _PROC_NAMES.get(name.lower(), name if name.lower().endswith(".exe") else f"{name}.exe")
+        if run:
+            subprocess.run(["taskkill", "/IM", exe], capture_output=True)
+        return f"Closing {name}"
+    if n == "switch_to_app":
+        if run:
+            import uiautomation as auto
+
+            win = auto.WindowControl(searchDepth=1, SubName=a["name"])
+            if win.Exists(0.5):
+                win.SetActive()
+        return f"Switching to {a['name']}"
+    if n in ("open_folder", "open_file"):
+        path = _resolve_path(a["path"])
+        if run:
+            _launch(str(path))
+            last_opened.append(path)
+        return f"Opening {path.name or path}"
+    if n == "search_files":
+        if run:
+            _launch(f"search-ms:query={quote_plus(a['query'])}&crumb=location:{Path.home()}")
+        return f"Searching for {a['query']}"
+    if n == "delete_file":
+        path = _resolve_path(a["path"])
+        if run:
+            from send2trash import send2trash
+
+            send2trash(str(path))
+        return f"Moved {path.name} to Recycle Bin"
+    if n == "open_url":
+        url = a["url"] if "://" in a["url"] or a["url"].startswith("file:") else f"https://{a['url']}"
+        if run:
+            webbrowser.open(url)
+        return f"Opening {a['url']}"
+    if n == "web_search":
+        if run:
+            webbrowser.open(f"https://www.bing.com/search?q={quote_plus(a['query'])}")
+        return f"Searching the web for {a['query']}"
+    if n == "set_volume":
+        if run:
+            _set_volume(a["level"])
+        return f"Volume set to {a['level']}"
+    if n == "mute":
+        if run:
+            _mute(a["on"])
+        return "Muted" if a["on"] else "Unmuted"
+    if n == "set_brightness":
+        if run:
+            import screen_brightness_control as sbc
+
+            sbc.set_brightness(a["level"])
+        return f"Brightness set to {a['level']}"
+    if n == "media":
+        if run:
+            _keys({"play_pause": "play/pause media", "next": "next track", "previous": "previous track"}[a["action"]])
+        return {"play_pause": "Toggled playback", "next": "Next track", "previous": "Previous track"}[a["action"]]
+    if n in ("set_timer", "set_reminder"):
+        minutes = a["minutes"]
+        msg = a.get("text") or a.get("label") or "Timer finished"
+        if run:
+            t = threading.Timer(minutes * 60, lambda: notify(msg if n == "set_reminder" else f"Time's up: {msg}"))
+            t.daemon = True
+            t.start()
+        unit = "minute" if minutes == 1 else "minutes"
+        return f"Reminder set for {minutes} {unit}" if n == "set_reminder" else f"Timer set for {minutes} {unit}"
+    if n == "screenshot":
+        if run:
+            _keys("windows+print screen")
+        return "Screenshot saved"
+    if n == "lock_screen":
+        if run:
+            subprocess.run(["rundll32.exe", "user32.dll,LockWorkStation"])
+        return "Locking"
+    if n == "toggle_dark_mode":
+        if run:
+            _dark_mode(a["on"])
+        return "Dark mode on" if a["on"] else "Dark mode off"
+    if n == "window":
+        combo = {"snap_left": "windows+left", "snap_right": "windows+right", "maximize": "windows+up", "minimize": "windows+down"}
+        if run:
+            _keys(combo[a["action"]])
+        return {"snap_left": "Snapped left", "snap_right": "Snapped right", "maximize": "Maximized", "minimize": "Minimized"}[a["action"]]
+    if n == "type_text":
+        if run:
+            import keyboard
+
+            keyboard.write(a["text"], delay=0.01)
+            if a.get("submit"):
+                time.sleep(0.05)
+                keyboard.send("enter")
+        return "Typed it"
+    if n == "press_keys":
+        if run:
+            _keys(a["keys"].replace("win+", "windows+"))
+        return f"Pressed {a['keys']}"
+    if n == "read_screen":
+        return "Reading the screen"  # pipeline handles the actual reading
+    if n == "unsupported":
+        return "Sorry, I can't do that yet."
+    raise ValueError(n)  # pragma: no cover

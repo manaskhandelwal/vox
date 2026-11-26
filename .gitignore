@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+data/raw/
+data/audio/
+models/
+runs/
+*.onnx
+*.bin
+runs_install*.log
+data/
+!data/slots/

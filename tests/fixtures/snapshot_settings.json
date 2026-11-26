@@ -1,0 +1,21 @@
+{
+  "window": "Demo Login",
+  "elements": [
+    {"id": 1, "role": "Hyperlink", "name": "Home", "parent": "Navigation"},
+    {"id": 2, "role": "Hyperlink", "name": "About", "parent": "Navigation"},
+    {"id": 3, "role": "Edit", "name": "Search", "automation_id": "search", "parent": "Header"},
+    {"id": 4, "role": "Button", "name": "Go", "parent": "Header"},
+    {"id": 5, "role": "Text", "name": "Welcome back", "parent": "Main"},
+    {"id": 6, "role": "Edit", "name": "Email address", "automation_id": "email", "parent": "Sign in form"},
+    {"id": 7, "role": "Edit", "name": "Password", "automation_id": "password", "parent": "Sign in form"},
+    {"id": 8, "role": "CheckBox", "name": "Remember me", "parent": "Sign in form"},
+    {"id": 9, "role": "Button", "name": "Sign in", "automation_id": "signin", "parent": "Sign in form"},
+    {"id": 10, "role": "Button", "name": "Create account", "parent": "Sign in form"},
+    {"id": 11, "role": "Hyperlink", "name": "Forgot password?", "parent": "Sign in form"},
+    {"id": 12, "role": "ComboBox", "name": "Language", "value": "English", "parent": "Footer"},
+    {"id": 13, "role": "Button", "name": "Save", "parent": "Toolbar"},
+    {"id": 14, "role": "Button", "name": "Save as", "parent": "Toolbar"},
+    {"id": 15, "role": "TabItem", "name": "Settings", "parent": "Tabs"},
+    {"id": 16, "role": "TabItem", "name": "Profile", "parent": "Tabs"}
+  ]
+}

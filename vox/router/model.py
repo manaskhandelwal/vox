@@ -1,0 +1,53 @@
+"""Router runtime: tiny function-calling LM (+ optional LoRA adapter)."""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+from vox import config
+from vox.calls import Call
+from vox.router.format import RESP_START, build_messages, parse_output
+from vox.tools.registry import TOOLS
+from vox.uia.snapshot import Element
+
+
+class Router:
+    def __init__(self, base: str = config.ROUTER_BASE, adapter: Path | None = None, device: str | None = None):
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        dtype = torch.bfloat16 if self.device == "cuda" else torch.float32
+        self.tok = AutoTokenizer.from_pretrained(adapter or base)
+        model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=dtype)
+        if adapter:
+            from peft import PeftModel
+
+            model = PeftModel.from_pretrained(model, str(adapter))
+            model = model.merge_and_unload()
+        self.model = model.to(self.device).eval()
+        self.stop_ids = [i for i in {self.tok.convert_tokens_to_ids(RESP_START),
+                                     self.tok.convert_tokens_to_ids("<end_of_turn>"),
+                                     self.tok.eos_token_id} if isinstance(i, int) and i >= 0]
+        self.last_ms = 0.0
+        self.last_raw = ""
+
+    def prompt_ids(self, text: str, window: str, elements: list[Element]):
+        return self.tok.apply_chat_template(
+            build_messages(text, window, elements), tools=TOOLS, add_generation_prompt=True,
+            return_tensors="pt", return_dict=True,
+        )
+
+    def route(self, text: str, window: str = "", elements: list[Element] | None = None) -> list[Call]:
+        import torch
+
+        t0 = time.perf_counter()
+        enc = self.prompt_ids(text, window, elements or [])
+        enc = {k: v.to(self.device) for k, v in enc.items()}
+        with torch.inference_mode():
+            out = self.model.generate(**enc, max_new_tokens=128, do_sample=False,
+                                      eos_token_id=self.stop_ids, pad_token_id=self.tok.pad_token_id)
+        gen = out[0, enc["input_ids"].shape[1]:]
+        self.last_raw = self.tok.decode(gen, skip_special_tokens=False)
+        self.last_ms = (time.perf_counter() - t0) * 1000
+        return parse_output(self.last_raw)
