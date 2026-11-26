@@ -68,6 +68,11 @@ def main() -> None:
                     use_snapper=not args.no_snap, on_update=on_update)
 
     def loop() -> None:
+        # Keep COM/UIA initialised for this whole thread so element handles stay valid between
+        # the snapshot and the click.
+        import uiautomation as auto
+
+        _uia = auto.UIAutomationInitializerInThread()  # noqa: F841 (lives as long as the loop)
         while True:
             try:
                 if args.text:

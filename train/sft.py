@@ -88,9 +88,11 @@ def main() -> None:
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: min(1.0, (s + 1) / warm) * 0.5 * (1 + math.cos(math.pi * min(1.0, s / total))))
     pad = tok.pad_token_id or 0
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    tok.save_pretrained(out_dir)  # so mid-run checkpoints load in Router too
     model.train()
     step, micro, t0, run_loss = 0, 0, time.time(), 0.0
-    out_dir = Path(args.out)
     while step < total:
         for chunk in batches(enc, args.bs, rng):
             L = max(len(enc[i][0]) for i in chunk)

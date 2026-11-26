@@ -100,9 +100,23 @@ def snapshot_foreground(max_elements: int = 400, timeout_s: float = 2.0) -> tupl
     import uiautomation as auto
 
     with auto.UIAutomationInitializerInThread():
+        _limit_uia_timeouts()
         win = auto.GetForegroundControl()
         if win is None:
             return "", []
         top = win.GetTopLevelControl() or win
         title = (top.Name or "").strip()
         return title, flatten(top, max_elements=max_elements, timeout_s=timeout_s)
+
+
+def _limit_uia_timeouts(ms: int = 1500) -> None:
+    """Cap how long one UIA call into a hung app may block (default transaction timeout is 20 s)."""
+    try:
+        from uiautomation.uiautomation import _AutomationClient
+
+        ia = _AutomationClient.instance().IUIAutomation
+        for attr in ("TransactionTimeout", "ConnectionTimeout"):
+            if hasattr(ia, attr):
+                setattr(ia, attr, ms)
+    except Exception:
+        pass
