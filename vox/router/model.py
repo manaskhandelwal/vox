@@ -19,8 +19,13 @@ class Router:
 
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         dtype = torch.bfloat16 if self.device == "cuda" else torch.float32
-        self.tok = AutoTokenizer.from_pretrained(adapter or base)
-        model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=dtype)
+        try:  # offline: never download at runtime
+            tok_src = adapter if adapter and (Path(adapter) / "tokenizer_config.json").exists() else base
+            self.tok = AutoTokenizer.from_pretrained(tok_src, local_files_only=True)
+            model = AutoModelForCausalLM.from_pretrained(base, dtype=dtype, local_files_only=True)
+        except (OSError, ValueError) as e:
+            raise RuntimeError(f"Router model '{base}' not available offline ({type(e).__name__}). "
+                               "Run: python scripts/download_models.py") from e
         if adapter:
             from peft import PeftModel
 
