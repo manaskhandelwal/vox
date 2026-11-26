@@ -18,6 +18,7 @@ from vox.calls import Call
 from vox.config import DATA_DIR, MODELS_DIR, ROOT, RUNS_DIR
 from vox.grounding.entities import EntityIndex
 from vox.grounding.snapper import snap_calls
+from vox.uia.rag import top_k_elements
 from vox.uia.snapshot import Element
 
 ROWS = {"base": None, "clean": MODELS_DIR / "router-clean", "noisy": MODELS_DIR / "router-noisy",
@@ -32,8 +33,20 @@ def eval_index() -> EntityIndex:
                        files=[Path(f) for f in slots.FILES] + [Path(f) for f in slots.FOLDERS])
 
 
+def eval_shown(rec: dict, text: str, k: int = 15) -> list[Element]:
+    """What the router sees at runtime: Element-RAG on the *input* text, gold element not forced in."""
+    els = [Element.from_dict(e) for e in (rec.get("elements") or [])]
+    return top_k_elements(text, els, k=k) if els else []
+
+
+def _key(r: dict) -> str:
+    return r["text"].strip().lower() + "|" + json.dumps(r["calls"], sort_keys=True)
+
+
 def sample(n: int, seed: int = 0) -> list[dict]:
-    ev = [r for r in read_jsonl(DATA_DIR / "split_eval.jsonl") if r.get("noisy_text")]
+    """Stratified eval sample; drops rows identical (text + calls) to a training row."""
+    seen = {_key(r) for r in read_jsonl(DATA_DIR / "split_train.jsonl")}
+    ev = [r for r in read_jsonl(DATA_DIR / "split_eval.jsonl") if r.get("noisy_text") and _key(r) not in seen]
     rng = random.Random(seed)
     out = []
     for tier in ("t1", "t2"):
@@ -56,7 +69,7 @@ def run_row(row: str, recs: list[dict], bs: int) -> list[dict]:
     index = eval_index()
     out = []
     for cond, field in (("clean", "text"), ("noisy", "noisy_text")):
-        items = [(r[field], r.get("window", ""), [Element.from_dict(e) for e in (r.get("shown") or [])]) for r in recs]
+        items = [(r[field], r.get("window", ""), eval_shown(r, r[field])) for r in recs]
         for i in range(0, len(items), bs):
             t0 = time.perf_counter()
             preds = router.route_batch(items[i:i + bs])
@@ -78,7 +91,7 @@ def latency(adapter, recs: list[dict], n: int = 40) -> tuple[float, float]:
     router = Router(adapter=adapter) if adapter else Router()
     ms = []
     for r in recs[:n]:
-        router.route(r["text"], r.get("window", ""), [Element.from_dict(e) for e in (r.get("shown") or [])])
+        router.route(r["text"], r.get("window", ""), eval_shown(r, r["text"]))
         ms.append(router.last_ms)
     ms = sorted(ms[2:])  # drop warm-up
     return ms[len(ms) // 2], ms[int(len(ms) * 0.9)]
@@ -91,7 +104,8 @@ def table(results: dict[str, list[dict]], lat: dict) -> str:
     for row, res in results.items():
         c = [x for x in res if x["cond"] == "clean"]
         n = [x for x in res if x["cond"] == "noisy"]
-        f = lambda xs: " / ".join(pct(x[k] for x in xs) for k in ("tool", "args", "exact"))
+        f = lambda xs: " / ".join([pct(x["tool"] for x in xs), pct(x["args"] for x in xs if x["tool"]),
+                                   pct(x["exact"] for x in xs)])
         t1 = pct(x["exact"] for x in n if x["tier"] == "t1")
         t2 = pct(x["exact"] for x in n if x["tier"] == "t2")
         p50, p90 = lat.get(row, (float("nan"), float("nan")))
@@ -109,12 +123,15 @@ def main() -> None:
     RUNS_DIR.mkdir(parents=True, exist_ok=True)
     results, lat = {}, {}
     for row in args.rows.split(","):
-        cache = RUNS_DIR / f"eval_{row}.jsonl"
-        if row == "snap" and (RUNS_DIR / "eval_noisy.jsonl").exists():
+        ad = ROWS[row]
+        stamp = int((ad / "adapter_model.safetensors").stat().st_mtime) if ad and (ad / "adapter_model.safetensors").exists() else 0
+        cache = RUNS_DIR / f"eval_{row}_n{args.n}_{stamp}.jsonl"
+        noisy_cache = RUNS_DIR / f"eval_noisy_n{args.n}_{stamp}.jsonl"
+        if row == "snap" and noisy_cache.exists():
             # Snapping is post-processing: reuse the noisy row's predictions.
             index = eval_index()
             res = []
-            for x in read_jsonl(RUNS_DIR / "eval_noisy.jsonl"):
+            for x in read_jsonl(noisy_cache):
                 p = snap_calls([Call.from_dict(c) for c in x["pred"]], index)
                 res.append({**x, "pred": [c.to_dict() for c in p],
                             **score(p, [Call.from_dict(c) for c in x["gold"]])})
@@ -129,8 +146,11 @@ def main() -> None:
             lat[lat_key] = latency(ROWS[lat_key], recs[args.n:] + recs[:args.n])
         lat[row] = lat[lat_key]
         print(table(results, lat), flush=True)
-    md = (f"# Results\n\nEval: {args.n} Tier-1 + {args.n} Tier-2 held-out commands (templates never seen in "
-          f"training). Noisy speech = Kokoro TTS with 4 held-out voices, speed 0.85-1.15, white/brown noise at "
+    md = (f"# Results\n\nEval: {args.n} Tier-1 + {args.n} Tier-2 held-out commands. Tier-1 templates are never "
+          f"seen in training; Tier-2 commands are unseen but some screen types also appear in training, and eval "
+          f"rows identical to a training row are dropped. The router sees Element-RAG top-15 computed from the "
+          f"input text (clean or noisy), so retrieval misses count as errors. 'args' = share of calls with the "
+          f"right arguments among examples whose tool sequence is right. Noisy speech = Kokoro TTS with 4 held-out voices, speed 0.85-1.15, white/brown noise at "
           f"clean/20/10 dB SNR, transcribed by Moonshine-small. GPU: RTX 3050 Laptop 4 GB.\n\n"
           f"{table(results, lat)}\n\n'exact' = every call's tool and arguments right, in order.\n")
     (ROOT / "docs/results.md").write_text(md, encoding="utf-8")
