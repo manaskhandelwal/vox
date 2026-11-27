@@ -1,4 +1,4 @@
-"""python -m vox [--dry-run] [--adapter models/router-noisy] [--text]
+"""python -m vox [--dry-run] [--adapter models/router-ctx] [--text]
 
 Hold Ctrl+Space, speak, release. --text reads typed commands instead of the mic.
 """
@@ -14,7 +14,7 @@ from vox import config
 def main() -> None:
     ap = argparse.ArgumentParser(prog="vox")
     ap.add_argument("--dry-run", action="store_true", help="show calls, never touch the system")
-    ap.add_argument("--adapter", type=Path, default=config.MODELS_DIR / "router-noisy")
+    ap.add_argument("--adapter", type=Path, default=config.MODELS_DIR / "router-ctx")
     ap.add_argument("--no-snap", action="store_true")
     ap.add_argument("--text", action="store_true", help="type commands instead of speaking")
     ap.add_argument("--no-overlay", action="store_true")

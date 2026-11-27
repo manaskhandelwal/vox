@@ -58,7 +58,7 @@ then `hf auth login`. Download the speech models:
 .venv\Scripts\python -m vox --text      # type commands instead of speaking
 ```
 
-`--adapter models/router-noisy` is the default; without a trained adapter the base model is used.
+`--adapter models/router-ctx` is the default; without a trained adapter the base model is used.
 
 ## Safety
 
@@ -79,6 +79,8 @@ python -m datagen.noisify --workers 3    # TTS -> noise -> ASR (resumable)
 python -m datagen.merge_noisy
 python -m train.sft --data data/train_clean.jsonl --out models/router-clean --epochs 1
 python -m train.sft --data data/train_noisy.jsonl --out models/router-noisy --epochs 1
+python -m datagen.distractors data/train_noisy.jsonl data/train_noisy_ctx.jsonl
+python -m train.sft --data data/train_noisy_ctx.jsonl --out models/router-ctx --epochs 1   # runtime router
 python -m eval.run_eval --n 300
 ```
 
