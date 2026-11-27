@@ -120,6 +120,24 @@ def _snap_path(value: str, paths: list[Path], threshold: int, utterance: str = "
     return best if best and best_s >= threshold else value
 
 
+TLDS = "com|org|net|io|in|ai|so|dev|edu|co|gov|me|app|tv|uk|us|xyz"
+DOMAIN = re.compile(rf"\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:{TLDS})\b")
+
+
+def _bare(url: str) -> str:
+    u = re.sub(r"^[a-z]+://", "", url.strip().lower())
+    return u.removeprefix("www.").split("/")[0]
+
+
+def snap_url(url: str, utterance: str) -> str:
+    """The router only saw ~26 well-known sites in training and rewrites unknown ones
+    ("zappush.com" -> "zap.com"). If the user said a domain, trust what they said."""
+    said = DOMAIN.findall(_spoken_ext(utterance).lower())
+    if not said or _bare(url) in said:
+        return url
+    return max(said, key=lambda d: fuzz.ratio(d, _bare(url)))
+
+
 def snap_calls(calls: list[Call], index: EntityIndex, elements=None, threshold: int = 78,
                utterance: str = "") -> list[Call]:
     out = []
@@ -133,5 +151,7 @@ def snap_calls(calls: list[Call], index: EntityIndex, elements=None, threshold: 
             args["path"] = _snap_path(args["path"], files, threshold, utterance)
         elif c.name in FOLDER_TOOLS and "path" in args:
             args["path"] = _snap_path(args["path"], folders, threshold, utterance)
+        elif c.name == "open_url" and "url" in args and utterance:
+            args["url"] = snap_url(args["url"], utterance)
         out.append(Call(c.name, args))
     return out

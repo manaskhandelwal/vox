@@ -202,3 +202,16 @@ def test_spoken_extension_is_binding_even_when_router_dropped_it(tmp_path):
 def test_spoken_extension_survives_trailing_punctuation():
     from vox.grounding.snapper import _spans
     assert "notes.txt" in _spans("notes", "Delete notes dot text.")
+
+
+def test_url_taken_from_the_utterance_when_router_rewrote_it():
+    from vox.calls import Call
+    from vox.grounding.entities import EntityIndex
+    from vox.grounding.snapper import snap_calls
+    idx = EntityIndex(apps={}, files=[])
+    said = "you Can you open zappush.com Zap Pp us? H dot com."
+    assert snap_calls([Call("open_url", {"url": "zap.com"})], idx, utterance=said)[0].args["url"] == "zappush.com"
+    assert snap_calls([Call("open_url", {"url": "zap.com"})], idx, utterance="open kaggle dot com")[0].args["url"] == "kaggle.com"
+    # router already right, or nothing domain-like said -> unchanged
+    assert snap_calls([Call("open_url", {"url": "youtube.com"})], idx, utterance="open youtube")[0].args["url"] == "youtube.com"
+    assert snap_calls([Call("open_url", {"url": "github.com"})], idx, utterance="go to github.com")[0].args["url"] == "github.com"
