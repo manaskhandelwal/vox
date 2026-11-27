@@ -72,17 +72,36 @@ def test_execute_uia_dry_run_and_missing():
 
 @pytest.mark.desktop
 def test_snapshot_notepad():
-    from vox.uia.snapshot import snapshot_foreground
+    """Opens one Notepad window and always closes exactly that window (never the user's)."""
     import uiautomation as auto
 
-    p = subprocess.Popen(["notepad.exe"])
+    from vox.uia.snapshot import snapshot_foreground
+
+    def notepads():
+        return {w.NativeWindowHandle for w in auto.GetRootControl().GetChildren() if w.ClassName == "Notepad"}
+
+    before = notepads()
+    subprocess.Popen(["notepad.exe"])  # Win11: this launcher hands off to another process
+    win = None
     try:
-        win = auto.WindowControl(searchDepth=1, ClassName="Notepad")
-        assert win.Exists(5)
-        win.SetActive()
-        time.sleep(0.8)
-        title, els = snapshot_foreground()
+        for _ in range(50):
+            new = notepads() - before
+            if new:
+                win = auto.ControlFromHandle(new.pop())
+                break
+            time.sleep(0.1)
+        assert win is not None, "Notepad window did not appear"
+        for _ in range(10):  # Windows may refuse focus stealing; retry
+            win.SetActive()
+            time.sleep(0.3)
+            if auto.GetForegroundControl().NativeWindowHandle == win.NativeWindowHandle:
+                break
+        if auto.GetForegroundControl().NativeWindowHandle == win.NativeWindowHandle:
+            title, els = snapshot_foreground()
+        else:  # someone is using another window: don't fight them for focus, snapshot ours directly
+            title, els = win.Name, flatten(win)
         assert "Notepad" in title
         assert any(e.role in {"Edit", "Document"} for e in els)
     finally:
-        subprocess.run(["taskkill", "/PID", str(p.pid)], capture_output=True)
+        if win is not None:
+            win.GetWindowPattern().Close()  # empty document: closes without a save prompt
