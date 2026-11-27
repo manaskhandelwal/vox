@@ -135,8 +135,9 @@ def main() -> None:
                 p = snap_calls([Call.from_dict(c) for c in x["pred"]], index)
                 res.append({**x, "pred": [c.to_dict() for c in p],
                             **score(p, [Call.from_dict(c) for c in x["gold"]])})
-        elif cache.exists():
-            res = read_jsonl(cache)
+        elif cache.exists():  # re-score cached predictions (metric may have changed)
+            res = [{**x, **score([Call.from_dict(c) for c in x["pred"]], [Call.from_dict(c) for c in x["gold"]])}
+                   for x in read_jsonl(cache)]
         else:
             res = run_row(row, recs, args.bs)
         cache.write_text("\n".join(json.dumps(x) for x in res) + "\n", encoding="utf-8")

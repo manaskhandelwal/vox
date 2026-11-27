@@ -22,3 +22,14 @@ def test_missing_or_extra_call_fails():
     a = Call("mute", {})
     assert not score([a, a], [a])["tool"]
     assert not score([], [a])["exact"]
+
+
+def test_path_resolved_to_real_file_counts_when_gold_has_no_extension():
+    from eval.metrics import score
+    from vox.calls import Call
+    gold = [Call("delete_file", {"path": "thesis draft v2"})]
+    assert score([Call("delete_file", {"path": "thesis draft v2.docx"})], gold)["exact"]
+    assert not score([Call("delete_file", {"path": "thesis draft v3.docx"})], gold)["exact"]
+    # gold names an extension -> it must match
+    gold_ext = [Call("open_file", {"path": "report.pdf"})]
+    assert not score([Call("open_file", {"path": "report.docx"})], gold_ext)["exact"]
