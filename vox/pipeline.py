@@ -1,6 +1,7 @@
 """End-to-end pipeline: audio/text -> router -> snapper -> executor, with timings and confirmation."""
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,6 +17,7 @@ from vox.uia.rag import top_k_elements
 
 YES_WORDS = {"yes", "yeah", "yep", "yup", "sure", "do it", "confirm", "go ahead", "okay", "ok"}
 NOT_CAUGHT = "Sorry, I didn't catch that."
+NOTHING_TO_CONFIRM = "There's nothing to confirm right now."
 CANCELLED = "Okay, cancelled."
 
 
@@ -30,6 +32,12 @@ class Result:
 
 
 NO_WORDS = {"no", "nope", "nah", "not", "don't", "dont", "cancel", "stop", "wait", "never", "unsure", "maybe"}
+
+
+def is_bare_answer(text: str) -> bool:
+    """The whole utterance is just a yes/no-style answer ("No.", "okay", "cancel")."""
+    t = " ".join(re.findall(r"[a-z']+", text.lower()))
+    return t in YES_WORDS or t in NO_WORDS
 
 
 def is_yes(text: str) -> bool:
@@ -136,6 +144,11 @@ class Pipeline:
         res = Result(transcript=(text or "").strip(), timings_ms=T)
         if len(res.transcript.strip(" .,!?")) < 2:
             res.spoken = NOT_CAUGHT
+            self._say(res.spoken)
+            self.on_update(res)
+            return res
+        if is_bare_answer(res.transcript):  # a late "yes"/"no" must never become a command
+            res.spoken = NOTHING_TO_CONFIRM
             self._say(res.spoken)
             self.on_update(res)
             return res

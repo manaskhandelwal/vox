@@ -72,3 +72,14 @@ def test_unsupported_spoken():
 def test_is_yes():
     assert is_yes("yes") and is_yes("Yeah, do it.") and is_yes("sure")
     assert not is_yes("no") and not is_yes("no don't") and not is_yes("") and not is_yes("cancel that")
+
+
+def test_stray_yes_or_no_is_not_routed():
+    from vox.pipeline import NOTHING_TO_CONFIRM
+    for said in ("no", "No.", "yes", "okay", "cancel"):
+        p, _ = _pipe([Call("click", {"element_id": 11})])
+        res = p.handle_text(said)
+        assert res.spoken == NOTHING_TO_CONFIRM and p.router.n == 0 and not res.calls
+    p, _ = _pipe([Call("open_app", {"name": "Notepad"})])
+    p.handle_text("no more music, open notepad")
+    assert p.router.n == 1
