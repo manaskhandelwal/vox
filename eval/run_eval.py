@@ -22,9 +22,10 @@ from vox.uia.rag import top_k_elements
 from vox.uia.snapshot import Element
 
 ROWS = {"base": None, "clean": MODELS_DIR / "router-clean", "noisy": MODELS_DIR / "router-noisy",
-        "snap": MODELS_DIR / "router-noisy"}
+        "snap": MODELS_DIR / "router-noisy", "ctx": MODELS_DIR / "router-ctx"}
 LABEL = {"base": "FunctionGemma-270M base (tools in prompt)", "clean": "+ LoRA on clean text",
-         "noisy": "+ LoRA on noisy ASR text", "snap": "+ noisy LoRA + entity snapping"}
+         "noisy": "+ LoRA on noisy ASR text", "snap": "+ noisy LoRA + entity snapping",
+         "ctx": "+ noisy LoRA, Tier-1 trained with unrelated screens"}
 
 
 def eval_index() -> EntityIndex:
@@ -56,25 +57,37 @@ def sample(n: int, seed: int = 0) -> list[dict]:
     return out
 
 
+def with_distractor(recs: list[dict], seed: int = 0) -> list[dict]:
+    """Tier-1 records with an unrelated Tier-2 screen in front, as at runtime."""
+    rng = random.Random(seed)
+    screens = [r for r in recs if r["tier"] == "t2" and r.get("elements")]
+    return [{**r, "elements": s["elements"], "window": s["window"]}
+            for r in recs if r["tier"] == "t1" for s in [rng.choice(screens)]]
+
+
 def pct(xs) -> str:
     xs = list(xs)
     return f"{100 * sum(xs) / max(1, len(xs)):.1f}"
 
 
-def run_row(row: str, recs: list[dict], bs: int) -> list[dict]:
+CONDS = (("clean", "text"), ("noisy", "noisy_text"), ("screen", "noisy_text"))
+
+
+def run_row(row: str, recs: list[dict], bs: int, conds=CONDS) -> list[dict]:
     from vox.router.model import Router
 
     adapter = ROWS[row]
     router = Router(adapter=adapter) if adapter else Router()
     index = eval_index()
     out = []
-    for cond, field in (("clean", "text"), ("noisy", "noisy_text")):
-        items = [(r[field], r.get("window", ""), eval_shown(r, r[field])) for r in recs]
+    for cond, field in conds:
+        rs = with_distractor(recs) if cond == "screen" else recs
+        items = [(r[field], r.get("window", ""), eval_shown(r, r[field])) for r in rs]
         for i in range(0, len(items), bs):
             t0 = time.perf_counter()
             preds = router.route_batch(items[i:i + bs])
             ms = (time.perf_counter() - t0) * 1000 / len(preds)
-            for r, p in zip(recs[i:i + bs], preds):
+            for r, p in zip(rs[i:i + bs], preds):
                 if row == "snap":
                     p = snap_calls(p, index)
                 gold = [Call.from_dict(c) for c in r["calls"]]
@@ -99,8 +112,9 @@ def latency(adapter, recs: list[dict], n: int = 40) -> tuple[float, float]:
 
 def table(results: dict[str, list[dict]], lat: dict) -> str:
     lines = ["| Router | Clean text: tool / args / exact | Noisy speech: tool / args / exact | "
-             "Tier-1 exact (noisy) | Tier-2 exact (noisy) | Latency p50 / p90 ms |",
-             "|---|---|---|---|---|---|"]
+             "Tier-1 exact (noisy) | Tier-2 exact (noisy) | Tier-1 exact, unrelated window open (noisy) | "
+             "Latency p50 / p90 ms |",
+             "|---|---|---|---|---|---|---|"]
     for row, res in results.items():
         c = [x for x in res if x["cond"] == "clean"]
         n = [x for x in res if x["cond"] == "noisy"]
@@ -108,15 +122,16 @@ def table(results: dict[str, list[dict]], lat: dict) -> str:
                                    pct(x["exact"] for x in xs)])
         t1 = pct(x["exact"] for x in n if x["tier"] == "t1")
         t2 = pct(x["exact"] for x in n if x["tier"] == "t2")
+        sc = pct(x["exact"] for x in res if x["cond"] == "screen")
         p50, p90 = lat.get(row, (float("nan"), float("nan")))
-        lines.append(f"| {LABEL[row]} | {f(c)} | {f(n)} | {t1} | {t2} | {p50:.0f} / {p90:.0f} |")
+        lines.append(f"| {LABEL[row]} | {f(c)} | {f(n)} | {t1} | {t2} | {sc} | {p50:.0f} / {p90:.0f} |")
     return "\n".join(lines)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=300, help="examples per tier")
-    ap.add_argument("--rows", default="base,clean,noisy,snap")
+    ap.add_argument("--rows", default="base,clean,noisy,snap,ctx")
     ap.add_argument("--bs", type=int, default=16)
     args = ap.parse_args()
     recs = sample(args.n)
@@ -140,6 +155,8 @@ def main() -> None:
                    for x in read_jsonl(cache)]
         else:
             res = run_row(row, recs, args.bs)
+        if row != "snap" and not any(x["cond"] == "screen" for x in res):  # older cache: add the new condition
+            res += run_row(row, recs, args.bs, conds=CONDS[2:])
         cache.write_text("\n".join(json.dumps(x) for x in res) + "\n", encoding="utf-8")
         results[row] = res
         lat_key = "noisy" if row == "snap" else row
@@ -152,7 +169,8 @@ def main() -> None:
           f"rows identical to a training row are dropped. The router sees Element-RAG top-15 computed from the "
           f"input text (clean or noisy), so retrieval misses count as errors. 'args' = share of calls with the "
           f"right arguments among examples whose tool sequence is right. Noisy speech = Kokoro TTS with 4 held-out voices, speed 0.85-1.15, white/brown noise at "
-          f"clean/20/10 dB SNR, transcribed by Moonshine-small. GPU: RTX 3050 Laptop 4 GB.\n\n"
+          f"clean/20/10 dB SNR, transcribed by Moonshine-small. 'Unrelated window open' = the Tier-1 commands again "
+          f"(noisy) with a random Tier-2 eval screen in front, as at runtime where some window is always focused. GPU: RTX 3050 Laptop 4 GB.\n\n"
           f"{table(results, lat)}\n\n'exact' = every call's tool and arguments right, in order.\n")
     (ROOT / "docs/results.md").write_text(md, encoding="utf-8")
     print("wrote docs/results.md")
