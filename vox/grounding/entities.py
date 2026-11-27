@@ -29,7 +29,7 @@ class EntityIndex:
         return [p for p in self.files if p.is_dir()]
 
     @staticmethod
-    def build(roots: list[Path] | None = None, max_depth: int = 4, max_files: int = 50_000,
+    def build(roots: list[Path] | None = None, max_depth: int = 5, max_files: int = 50_000,
               scan_start_menu: bool = True) -> "EntityIndex":
         idx = EntityIndex(apps=dict(BUILTIN_APPS))
         if scan_start_menu:

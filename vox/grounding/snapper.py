@@ -51,17 +51,13 @@ def snap_value(value: str, candidates: list[str], threshold: int = 78) -> str:
     return best if best_s >= threshold else value
 
 
-def _snap_path(value: str, paths: list[Path], threshold: int) -> str:
-    if not paths or value == "selected":
-        return value
+def _best_path(value: str, paths: list[Path]) -> tuple[str | None, float]:
     p = Path(value)
-    if p.is_absolute() and p.exists():
-        return value
-    # "report.pdf" should not snap to report.docx when a .pdf candidate exists.
+    # A spoken extension is binding: "notes.txt" never snaps to NOTES.md.
     if p.suffix:
-        same_ext = [q for q in paths if q.suffix.lower() == p.suffix.lower()]
-        if same_ext:
-            paths = same_ext
+        paths = [q for q in paths if q.suffix.lower() == p.suffix.lower()]
+    if not paths:
+        return None, -1.0
     # Compare against the name and "parent name" (people say "cloud assignments" for .../cloud/assignments).
     names = [(q.stem if q.suffix else q.name, f"{q.parent.name} {q.stem if q.suffix else q.name}") for q in paths]
     target = _norm(p.stem if p.suffix else value)
@@ -70,10 +66,62 @@ def _snap_path(value: str, paths: list[Path], threshold: int) -> str:
         s = max(similarity(target, n), similarity(target, with_parent))
         if s > best_s or (s == best_s and best_i >= 0 and len(paths[i].parts) < len(paths[best_i].parts)):
             best_i, best_s = i, s
-    return str(paths[best_i]) if best_s >= threshold else value
+    return str(paths[best_i]), best_s
 
 
-def snap_calls(calls: list[Call], index: EntityIndex, elements=None, threshold: int = 78) -> list[Call]:
+SPOKEN_EXT = {"text": "txt", "doc x": "docx", "doc": "doc", "p d f": "pdf", "m d": "md", "pie": "py"}
+EDGE = {"my", "the", "a", "an", "that", "this", "open", "delete", "remove", "show", "folder", "file",
+        "directory", "to", "up", "and", "then", "please", "go", "bring", "browse", "navigate", "into", "in", "on"}
+
+
+def _spoken_ext(text: str) -> str:
+    """"notes dot text" -> "notes.txt"."""
+    def rep(m):
+        e = m.group(1).lower()
+        return "." + SPOKEN_EXT.get(e, e.replace(" ", ""))
+    return re.sub(r"\s+dot\s+(doc x|p d f|m d|[a-z0-9]+)\b", rep, text, flags=re.I)
+
+
+def _spans(value: str, utterance: str) -> list[str]:
+    """Spans of the utterance around the router's (possibly trimmed) value."""
+    words = [w.strip(".-") for w in re.findall(r"[\w.\-]+", _spoken_ext(utterance).lower())]
+    words = [w for w in words if w]
+    v = _norm(value).split()
+    if not v:
+        return []
+    out = []
+    for i in range(len(words) - len(v) + 1):
+        seg = [w.split(".")[0] if j == len(v) - 1 else w for j, w in enumerate(words[i:i + len(v)])]
+        if seg != v:
+            continue
+        j = i + len(v)
+        for a in range(max(0, i - 3), i + 1):
+            if words[a] in EDGE:
+                continue
+            out.append(" ".join(words[a:j]))
+    return out
+
+
+def _snap_path(value: str, paths: list[Path], threshold: int, utterance: str = "") -> str:
+    if not paths or value == "selected":
+        return value
+    p = Path(value)
+    if p.is_absolute() and p.exists():
+        return value
+    cands = [value] + [s for s in _spans(value, utterance) if s != value.lower()]
+    exts = {Path(c).suffix.lower() for c in cands if Path(c).suffix}
+    if exts:  # the user said an extension: candidates without it are out
+        cands = [c for c in cands if Path(c).suffix.lower() in exts]
+    best, best_s, best_len = None, -1.0, 0
+    for c in cands:
+        path, sc = _best_path(c, paths)
+        if path and (sc > best_s or (sc == best_s and len(c) > best_len)):
+            best, best_s, best_len = path, sc, len(c)
+    return best if best and best_s >= threshold else value
+
+
+def snap_calls(calls: list[Call], index: EntityIndex, elements=None, threshold: int = 78,
+               utterance: str = "") -> list[Call]:
     out = []
     files = [f for f in index.files if f.suffix] if index.files else []
     folders = [f for f in index.files if not f.suffix] if index.files else []
@@ -82,8 +130,8 @@ def snap_calls(calls: list[Call], index: EntityIndex, elements=None, threshold: 
         if c.name in APP_TOOLS and "name" in args:
             args["name"] = snap_value(args["name"], list(index.apps), threshold)
         elif c.name in FILE_TOOLS and "path" in args:
-            args["path"] = _snap_path(args["path"], files, threshold)
+            args["path"] = _snap_path(args["path"], files, threshold, utterance)
         elif c.name in FOLDER_TOOLS and "path" in args:
-            args["path"] = _snap_path(args["path"], folders, threshold)
+            args["path"] = _snap_path(args["path"], folders, threshold, utterance)
         out.append(Call(c.name, args))
     return out

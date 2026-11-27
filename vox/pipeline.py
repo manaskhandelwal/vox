@@ -168,7 +168,7 @@ class Pipeline:
 
         t = time.perf_counter()
         if self.use_snapper:
-            calls = snap_calls(calls, self.index, shown)
+            calls = snap_calls(calls, self.index, shown, utterance=res.transcript)
         T["snap"] = (time.perf_counter() - t) * 1000
         res.calls = calls
         self.on_update(res)

@@ -147,3 +147,58 @@ def test_router_missing_model_message(tmp_path):
 
     with pytest.raises(RuntimeError, match="download_models.py"):
         Router(base=str(tmp_path / "nope"))
+
+
+def test_index_reaches_folders_five_levels_deep(tmp_path):
+    from vox.grounding.entities import EntityIndex
+    deep = tmp_path / "stuff" / "college" / "sem7" / "cloud" / "assignments"
+    deep.mkdir(parents=True)
+    idx = EntityIndex.build(roots=[tmp_path], scan_start_menu=False)
+    assert deep in idx.files
+
+
+def test_snap_never_crosses_a_spoken_extension(tmp_path):
+    from vox.calls import Call
+    from vox.grounding.entities import EntityIndex
+    from vox.grounding.snapper import snap_calls
+    md = tmp_path / "NOTES.md"
+    md.write_text("x")
+    idx = EntityIndex(apps={}, files=[md])
+    out = snap_calls([Call("delete_file", {"path": "notes.txt"})], idx)
+    assert out[0].args["path"] == "notes.txt"
+
+
+def test_snap_widens_a_trimmed_path_from_the_utterance(tmp_path):
+    from vox.calls import Call
+    from vox.grounding.entities import EntityIndex
+    from vox.grounding.snapper import snap_calls
+    target = tmp_path / "sem7" / "cloud" / "assignments"
+    other = tmp_path / "sem6" / "assignments"
+    notes = tmp_path / "notes.txt"
+    md = tmp_path / "proj" / "NOTES.md"
+    for d in (target, other, md.parent):
+        d.mkdir(parents=True)
+    notes.write_text("x"); md.write_text("x")
+    idx = EntityIndex(apps={}, files=[target, other, notes, md])
+    out = snap_calls([Call("open_folder", {"path": "assignments"})], idx, utterance="open my cloud assignments folder")
+    assert out[0].args["path"] == str(target)
+    out = snap_calls([Call("delete_file", {"path": "notes"})], idx, utterance="delete notes dot text")
+    assert out[0].args["path"] == str(notes)
+    # no utterance -> unchanged behaviour
+    assert snap_calls([Call("open_folder", {"path": "assignments"})], idx)[0].args["path"] in {str(target), str(other)}
+
+
+def test_spoken_extension_is_binding_even_when_router_dropped_it(tmp_path):
+    from vox.calls import Call
+    from vox.grounding.entities import EntityIndex
+    from vox.grounding.snapper import snap_calls
+    md = tmp_path / "NOTES.md"
+    md.write_text("x")
+    idx = EntityIndex(apps={}, files=[md])
+    out = snap_calls([Call("delete_file", {"path": "notes"})], idx, utterance="delete notes dot text")
+    assert out[0].args["path"] == "notes"  # unresolved -> pipeline says it doesn't know which file
+
+
+def test_spoken_extension_survives_trailing_punctuation():
+    from vox.grounding.snapper import _spans
+    assert "notes.txt" in _spans("notes", "Delete notes dot text.")
