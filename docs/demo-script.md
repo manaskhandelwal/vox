@@ -22,10 +22,10 @@ Fill in after running each line once with `--dry-run` and once live.
 
 | # | dry-run | live | notes |
 |---|---|---|---|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
-| 4 | | | |
-| 5 | | | |
-| 6 | | | |
-| 7 | | | |
+| 1 | ok | | snaps to `sem7\cloudssignments` (needed utterance-aware snapping + index depth 5) |
+| 2 | ok | | 3 calls in order |
+| 3 | ok (refused: page not open) | ok | live on demo/login.html: clicked Sign in, page shows "Signed in as guest" |
+| 4 | ok | right element, not typed | confirmation declined because focus left the demo window; keep the page in front |
+| 5 | ok | ok | reads the focused window |
+| 6 | ok | | "I don't know which file you mean." when notes.txt does not exist; create it before the demo |
+| 7 | ok | | refuses |
