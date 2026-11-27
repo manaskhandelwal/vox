@@ -22,10 +22,11 @@ from vox.uia.rag import top_k_elements
 from vox.uia.snapshot import Element
 
 ROWS = {"base": None, "clean": MODELS_DIR / "router-clean", "noisy": MODELS_DIR / "router-noisy",
-        "snap": MODELS_DIR / "router-noisy", "ctx": MODELS_DIR / "router-ctx"}
+        "snap": MODELS_DIR / "router-noisy", "ctx": MODELS_DIR / "router-ctx", "ctxsnap": MODELS_DIR / "router-ctx"}
 LABEL = {"base": "FunctionGemma-270M base (tools in prompt)", "clean": "+ LoRA on clean text",
          "noisy": "+ LoRA on noisy ASR text", "snap": "+ noisy LoRA + entity snapping",
-         "ctx": "+ noisy LoRA, Tier-1 trained with unrelated screens"}
+         "ctx": "+ noisy LoRA, Tier-1 trained with unrelated screens",
+         "ctxsnap": "+ unrelated screens + entity snapping (runtime config)"}
 
 
 def eval_index() -> EntityIndex:
@@ -88,8 +89,8 @@ def run_row(row: str, recs: list[dict], bs: int, conds=CONDS) -> list[dict]:
             preds = router.route_batch(items[i:i + bs])
             ms = (time.perf_counter() - t0) * 1000 / len(preds)
             for r, p in zip(rs[i:i + bs], preds):
-                if row == "snap":
-                    p = snap_calls(p, index)
+                if row in ("snap", "ctxsnap"):
+                    p = snap_calls(p, index, utterance=r[field])
                 gold = [Call.from_dict(c) for c in r["calls"]]
                 out.append({"id": r["id"], "tier": r["tier"], "cond": cond, "input": r[field],
                             "pred": [c.to_dict() for c in p], "gold": r["calls"], "batch_ms": ms, **score(p, gold)})
@@ -131,7 +132,7 @@ def table(results: dict[str, list[dict]], lat: dict) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=300, help="examples per tier")
-    ap.add_argument("--rows", default="base,clean,noisy,snap,ctx")
+    ap.add_argument("--rows", default="base,clean,noisy,snap,ctx,ctxsnap")
     ap.add_argument("--bs", type=int, default=16)
     args = ap.parse_args()
     recs = sample(args.n)
@@ -141,13 +142,14 @@ def main() -> None:
         ad = ROWS[row]
         stamp = int((ad / "adapter_model.safetensors").stat().st_mtime) if ad and (ad / "adapter_model.safetensors").exists() else 0
         cache = RUNS_DIR / f"eval_{row}_n{args.n}_{stamp}.jsonl"
-        noisy_cache = RUNS_DIR / f"eval_noisy_n{args.n}_{stamp}.jsonl"
-        if row == "snap" and noisy_cache.exists():
+        SNAP_OF = {"snap": "noisy", "ctxsnap": "ctx"}
+        noisy_cache = RUNS_DIR / f"eval_{SNAP_OF.get(row, row)}_n{args.n}_{stamp}.jsonl"
+        if row in SNAP_OF and noisy_cache.exists():
             # Snapping is post-processing: reuse the noisy row's predictions.
             index = eval_index()
             res = []
             for x in read_jsonl(noisy_cache):
-                p = snap_calls([Call.from_dict(c) for c in x["pred"]], index)
+                p = snap_calls([Call.from_dict(c) for c in x["pred"]], index, utterance=x["input"])
                 res.append({**x, "pred": [c.to_dict() for c in p],
                             **score(p, [Call.from_dict(c) for c in x["gold"]])})
         elif cache.exists():  # re-score cached predictions (metric may have changed)
@@ -155,11 +157,11 @@ def main() -> None:
                    for x in read_jsonl(cache)]
         else:
             res = run_row(row, recs, args.bs)
-        if row != "snap" and not any(x["cond"] == "screen" for x in res):  # older cache: add the new condition
+        if row not in SNAP_OF and not any(x["cond"] == "screen" for x in res):  # older cache: add the new condition
             res += run_row(row, recs, args.bs, conds=CONDS[2:])
         cache.write_text("\n".join(json.dumps(x) for x in res) + "\n", encoding="utf-8")
         results[row] = res
-        lat_key = "noisy" if row == "snap" else row
+        lat_key = SNAP_OF.get(row, row)
         if lat_key not in lat:
             lat[lat_key] = latency(ROWS[lat_key], recs[args.n:] + recs[:args.n])
         lat[row] = lat[lat_key]
