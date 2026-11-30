@@ -39,7 +39,15 @@ def eval_sets(n: int) -> dict[str, list[tuple[dict, str]]]:
     rng = random.Random(3)
     new_screen = [{**r, "elements": s["elements"], "window": s["window"]} for r in new for s in [rng.choice(screens)]]
     real = read_jsonl(DATA_DIR / "v2_eval_real.jsonl") if (DATA_DIR / "v2_eval_real.jsonl").exists() else []
-    return {"real": [(r, "text") for r in real],
+    asr = {}
+    if (DATA_DIR / "v2_eval_asr.jsonl").exists():  # transcripts from eval.asr_bench, one set per recogniser
+        by_id = {r["id"]: r for r in read_jsonl(DATA_DIR / "v2_eval_asr.jsonl")}
+        systems = [k for k in next(iter(by_id.values())) if k not in ("id", "tier", "text", "names")
+                   and not k.endswith("_ms")]
+        for sname in systems:
+            asr[f"asr:{sname}"] = [({**r, "asr_text": by_id[r["id"]][sname]}, "asr_text")
+                                   for r in recs if r["id"] in by_id]
+    return {**asr, "real": [(r, "text") for r in real],
             "clean": [(r, "text") for r in recs], "noisy": [(r, "noisy_text") for r in recs],
             "screen": [(r, "noisy_text") for r in with_distractor(recs)],
             "new": [(r, "text") for r in new], "new_screen": [(r, "text") for r in new_screen]}
@@ -49,7 +57,7 @@ def run(router, n: int, bs: int, out: Path, sets: list[str] | None = None) -> li
     index = eval_index()
     rows = []
     for name, items in eval_sets(n).items():
-        if sets and name not in sets:
+        if sets and not any(name == x or (x.endswith("*") and name.startswith(x[:-1])) for x in sets):
             continue
         prompts = [(r[f], r.get("window", ""), eval_shown(r, r[f])) for r, f in items]
         for i in range(0, len(prompts), bs):

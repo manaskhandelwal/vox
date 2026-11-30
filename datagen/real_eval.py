@@ -15,8 +15,21 @@ from datagen.tier2_commands import SCHEMA, SYSTEM, load_snapshots, snapshot_prom
 from vox.config import DATA_DIR
 
 
+BROWSER_CHROME = {"Favorites bar", "Tab bar", "Saved Tab Groups", "App bar", "Chrome Legacy Window"}
+
+
+def page_only(s: dict) -> dict:
+    """Browser snapshots: keep the page, drop the browser's own bars (bookmarks, tabs, extensions)."""
+    if not s["_file"].split("_", 1)[-1].startswith("web-"):
+        return s
+    els = [dict(e) for e in s["elements"] if e.get("parent") not in BROWSER_CHROME]
+    for i, e in enumerate(els, 1):
+        e["id"] = i
+    return {**s, "elements": els, "window": s["window"].split(" - Personal")[0]}
+
+
 def main() -> None:
-    snaps = [redact(s) for s in load_snapshots(max_elements=120)]
+    snaps = [redact(page_only(s)) for s in load_snapshots(max_elements=200)]
     reqs = [make_request(f"real-{s['_file']}", SYSTEM, snapshot_prompt(s, n=20), SCHEMA, max_tokens=12000,
                          effort="low") for s in snaps]
     rows = {r["custom_id"]: r for r in run_batch(reqs, DATA_DIR / "raw" / "real_eval_batch.jsonl", budget_usd=89,

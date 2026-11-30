@@ -69,25 +69,28 @@ def job(model: str, seed: int = 0, epochs: float = 1.0, lr: float = 2e-4, bs: in
 
 
 @app.function(gpu="H100", timeout=3600, volumes={f"{SRC}/data": data_vol, "/out": out_vol, "/cache/hf": hf_vol})
-def evaluate(tag: str) -> dict:
+def evaluate(tag: str, sets: str = "") -> dict:
     import json
     import os
     from pathlib import Path
 
     os.chdir(SRC)
     out = f"/out/{tag}"
-    _sh(["python", "-m", "eval.run_v2", "--adapter", out, "--out", f"{out}/eval.jsonl", "--bs", "64"])
+    name = f"eval_{sets.replace(',', '_').replace(':', '-')}" if sets else "eval"
+    _sh(["python", "-m", "eval.run_v2", "--adapter", out, "--out", f"{out}/{name}.jsonl", "--bs", "64"]
+        + (["--sets", sets] if sets else []))
     out_vol.commit()
-    return json.loads(Path(f"{out}/eval.summary.json").read_text())
+    return json.loads(Path(f"{out}/{name}.summary.json").read_text())
 
 
 @app.local_entrypoint()
 def main(runs: str = "qwen0.6:0", probe: int = 0, epochs: float = 1.0, eval_only: str = "", bs: int = 16,
-         accum: int = 2):
+         accum: int = 2, sets: str = ""):
     import json
 
     if eval_only:
-        for tag, res in zip(eval_only.split(","), evaluate.map(eval_only.split(","))):
+        tags = eval_only.split(",")
+        for tag, res in zip(tags, evaluate.map(tags, kwargs={"sets": sets}, return_exceptions=True)):
             print(tag, json.dumps(res, indent=1))
         return
     specs = [(r.split(":")[0], int(r.split(":")[1]) if ":" in r else 0) for r in runs.split(",")]
