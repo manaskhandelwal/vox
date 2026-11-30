@@ -10,7 +10,9 @@
   body { font-family: "Times New Roman", Times, serif; font-size: 10pt; line-height: 1.32; color: var(--ink);
          background: #fff; margin: 0 auto; max-width: 180mm; text-align: justify; hyphens: auto; }
   header { text-align: center; margin-bottom: 10pt; }
-  h1 { font-size: 16.5pt; line-height: 1.2; margin: 0 0 8pt; font-weight: bold; }
+  h1 { font-size: 15pt; line-height: 1.2; margin: 0 0 8pt; font-weight: bold; }
+  .author-row { display: flex; justify-content: center; gap: 22mm; }
+  .mail { font-family: Consolas, "Courier New", monospace; font-size: 8.4pt; }
   .authors { font-size: 10.5pt; margin-bottom: 2pt; }
   .affil { font-size: 9pt; color: var(--muted); font-style: italic; }
   .abstract { margin: 10pt 6mm 12pt; font-size: 9.3pt; }
@@ -46,9 +48,11 @@
 </head>
 <body>
 <header>
-  <h1>Vox: Speech-Robust, Fully Offline Voice Control of a Windows Laptop with a 270M-Parameter Function-Calling Model and the Accessibility Tree</h1>
-  <div class="authors">[Author names]</div>
-  <div class="affil">[Department, Institution] &middot; Cloud Computing, Semester VII</div>
+  <h1>Vox: Offline Voice Control of Windows with a 270M-Parameter Model</h1>
+  <div class="author-row">
+    <div class="author"><div class="authors">Manas Khandelwal</div><div class="affil">Bennett University</div><div class="mail">E23CSEU0975@bennett.edu.in</div></div>
+    <div class="author"><div class="authors">Dr. Naween Kumar</div><div class="affil">Bennett University</div><div class="mail">Naween.Kumar1@bennett.edu.in</div></div>
+  </div>
 </header>
 
 <div class="abstract"><b>Abstract</b>&mdash;Voice assistants that act on a computer usually send speech to the cloud or rely on
