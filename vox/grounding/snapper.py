@@ -32,7 +32,8 @@ def similarity(a: str, b: str) -> float:
     # WRatio's partial matching over-rewards short candidates ("cloud" for "cloud assignment"): dampen it.
     s = max(0.95 * fuzz.WRatio(na, nb), fuzz.ratio(ca, cb), fuzz.token_sort_ratio(na, nb))
     pa, pb = _phon(a), _phon(b)
-    if pa and pb:
+    # Short codes match too easily ("recycle" RSKL vs "SQL" SKL): only trust 4+ sounds a side.
+    if len(pa) >= 4 and len(pb) >= 4:
         s = max(s, fuzz.ratio(pa, pb) - 3)
     # Reward a whole-word containment ("chrome" in "google chrome").
     if re.search(rf"\b{re.escape(na)}\b", nb) and len(na) >= 4:

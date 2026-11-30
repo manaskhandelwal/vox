@@ -227,3 +227,8 @@ def test_hotkey_read_from_key_state_not_a_hook():
     down.add(0x20)
     assert hotkey_pressed("ctrl+space", state)
     assert hotkey_pressed("Ctrl + Space", state)
+
+
+def test_short_sound_alike_names_do_not_snap():
+    from vox.grounding.snapper import similarity
+    assert similarity("recycle", "SQL") < 78  # metaphone RSKL vs SKL
