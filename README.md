@@ -1,14 +1,16 @@
-# Vox — offline voice control for Windows with a 270M-parameter model
+# Vox — voice and text control of Windows with small fine-tuned models
 
-Hold **Ctrl+Space**, say what you want, release. Vox hears you (Moonshine), decides which
-function calls to make (a LoRA-tuned FunctionGemma-270M), fixes misheard names against what is
-actually on your machine and screen, does it, and answers out loud (Kokoro). Nothing leaves the laptop.
+Hold **Ctrl+Space**, say what you want, release. Vox hears you (Whisper large-v3-turbo with the names
+of your apps and folders as hints), decides which function calls to make (a LoRA-tuned Qwen3-0.6B),
+fixes misheard names against what is actually on your machine and screen, does it, and answers out
+loud (Kokoro). Nothing leaves the laptop.
 
 It works at two levels:
 
-- **System tools** (23): open/close/switch apps, open folders/files, search files, volume,
+- **System tools** (30): open/close/switch apps, open folders/files, search files, volume,
   brightness, media keys, timers, reminders, dark mode, window snapping, typing, hotkeys,
-  screenshots, lock, read the screen.
+  screenshots, lock, read the screen, and (v2) Settings pages, time/date/battery/Wi-Fi/disk,
+  calculator, copy/read clipboard, new folder, and email drafts (never sent).
 - **On-screen control** (6) through the Windows accessibility tree (UI Automation): click,
   type into, focus, scroll, select, read an element. The foreground window's controls are
   ranked against the command (Element-RAG, top-15) so the tiny model only sees what matters.
@@ -30,10 +32,22 @@ errors concentrate in *argument values* once speech is involved).
 3. **Latency profile** per stage (ASR / snapshot / router / snapping / execution) in the overlay.
 4. **Accessibility framing**: hands-free and low-vision use ("read what's on screen").
 
-## Results
+## Results (v2)
 
-See [docs/results.md](docs/results.md) — 4-row ablation (base → clean LoRA → noisy LoRA → noisy LoRA +
-snapping) on held-out templates, clean text vs. noisy speech from held-out voices.
+Exact match % (every call and argument right) on held-out commands; full tables, intervals, seeds,
+error types and per-tool numbers in [docs/results_v2.md](docs/results_v2.md), paper in
+[docs/paper/vox-paper.pdf](docs/paper/vox-paper.pdf).
+
+| Router | Clean text | Spoken (Whisper + hints) | New tools | Real screens |
+|---|---|---|---|---|
+| v1: FunctionGemma-270M (Moonshine) | 74.7 | 56.5 | – | – |
+| FunctionGemma-270M, v2 data | 80.6 | 74.2 | 86.6 | 61.2 |
+| **Qwen3-0.6B (runtime default)** | 87.7 | 81.6 | 91.6 | 78.5 |
+| Qwen3-1.7B | 89.1 | 84.3 | 92.8 | 81.8 |
+| Qwen3-4B | 90.6 | 85.9 | 94.2 | 83.6 |
+| Claude Opus 5.5, zero-shot | 84.3 | – | 85.7 | 84.1 |
+
+v1 results: [docs/results.md](docs/results.md).
 
 ## Install (Windows 11, Python 3.10, NVIDIA GPU optional)
 
@@ -59,7 +73,8 @@ then `hf auth login`. Download the speech models:
 .venv\Scripts\python -m vox --text "Open my downloads folder."   # run one command, then exit
 ```
 
-`--adapter models/router-ctx` is the default; without a trained adapter the base model is used.
+`--adapter models/router-v2` (Qwen3-0.6B) is the default; `--adapter models/router-ctx` is the v1
+router. `--asr whisper-small.en` or `--asr moonshine-small` use a lighter recogniser.
 
 ## Safety
 
@@ -85,5 +100,15 @@ python -m train.sft --data data/train_noisy_ctx.jsonl --out models/router-ctx --
 python -m eval.run_eval --n 300
 ```
 
-Data generation cost $39.47 (Claude Opus 5.5, Message Batches). Test with `pytest` (add
+v2 (cloud GPUs on Modal, about $14.45 for all training and evaluation):
+
+```powershell
+python -m datagen.tier1_templates --tools v2 --tag v2tools   # new-tool commands
+python -m datagen.build_v2                                    # data/v2_train.jsonl (80,217 rows)
+modal run --detach cloud/modal_app.py --runs fg270:0,qwen0.6:0,qwen1.7:0,qwen1.7:1,qwen1.7:2,qwen4:0
+python -m eval.asr_bench; python -m eval.claude_baseline; python -m datagen.real_eval
+python -m eval.analyze_v2                                     # docs/results_v2.md
+```
+
+Claude API cost $53.45 in total (Opus 5.5, Message Batches: data, baseline, real-screen labels). Test with `pytest` (add
 `-m "not desktop and not model and not audio"` for the fast suite).
