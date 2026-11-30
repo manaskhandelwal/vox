@@ -19,12 +19,14 @@ def main() -> None:
     ap.add_argument("--text", nargs="?", const="", default=None, metavar="COMMAND",
                     help='type commands instead of speaking; with a COMMAND, run just that one and exit')
     ap.add_argument("--no-overlay", action="store_true")
+    ap.add_argument("--asr", default=config.ASR_BACKEND, help="whisper-large-v3-turbo (default), whisper-small.en, "
+                                                             "moonshine-small")
     args = ap.parse_args()
     once = args.text or None  # a command given on the command line
     if once:
         args.no_overlay = True
 
-    from vox.audio.asr import ASR
+    from vox.audio.asr import ASR, make_asr
     from vox.audio.tts import TTS
     from vox.grounding.entities import EntityIndex
     from vox.pipeline import Pipeline, is_yes
@@ -36,9 +38,14 @@ def main() -> None:
         print("[vox] no adapter found, using the base router (slower, less accurate)")
     router = Router(adapter=adapter)
     tts = TTS()
-    asr = None if args.text is not None else ASR()
     index = EntityIndex.build()
     print(f"[vox] indexed {len(index.apps)} apps, {len(index.files)} files")
+    asr = None
+    if args.text is None:
+        home = Path.home()
+        near = {home, home / "Desktop", home / "Documents", home / "Downloads"}
+        hints = list(index.apps)[:50] + [f.name for f in index.folders if f.parent in near][:30]
+        asr = make_asr(args.asr, hints=hints)
 
     overlay = None
     if not args.no_overlay:
