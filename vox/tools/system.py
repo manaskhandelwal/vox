@@ -122,6 +122,72 @@ def _launch(target: str) -> None:
     os.startfile(target)  # noqa: S606 - intended
 
 
+def safe_eval_text(expr: str) -> str | None:
+    """Arithmetic only (numbers, + - * / // % **, brackets); None for anything else."""
+    import ast
+    import operator as op
+
+    ops = {ast.Add: op.add, ast.Sub: op.sub, ast.Mult: op.mul, ast.Div: op.truediv, ast.FloorDiv: op.floordiv,
+           ast.Mod: op.mod, ast.Pow: op.pow, ast.USub: op.neg, ast.UAdd: op.pos}
+
+    def ev(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool):
+            return n.value
+        if isinstance(n, ast.BinOp) and type(n.op) in ops:
+            a, b = ev(n.left), ev(n.right)
+            if isinstance(n.op, ast.Pow) and (abs(b) > 100 or abs(a) > 1e6):
+                raise ValueError("too big")
+            return ops[type(n.op)](a, b)
+        if isinstance(n, ast.UnaryOp) and type(n.op) in ops:
+            return ops[type(n.op)](ev(n.operand))
+        raise ValueError("not arithmetic")
+
+    try:
+        v = ev(ast.parse(expr.replace("^", "**").replace("x", "*").replace(",", ""), mode="eval").body)
+    except (ValueError, SyntaxError, ZeroDivisionError, OverflowError, TypeError):
+        return None
+    if isinstance(v, float):
+        v = round(v, 2)
+        if v.is_integer():
+            v = int(v)
+    return str(v)
+
+
+def _powershell(cmd: str) -> str:
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", cmd], capture_output=True, text=True, timeout=10)
+    return out.stdout.strip()
+
+
+def _system_info(what: str) -> str:
+    import datetime as dt
+
+    now = dt.datetime.now()
+    if what == "time":
+        return f"It's {now.strftime('%I:%M %p').lstrip('0')}"
+    if what == "date":
+        return f"It's {now.strftime('%A, %d %B %Y')}"
+    if what == "battery":
+        import psutil
+
+        b = psutil.sensors_battery()
+        if b is None:
+            return "This computer has no battery"
+        return f"Battery is at {b.percent:.0f} percent" + (", charging" if b.power_plugged else "")
+    if what == "wifi":
+        out = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True).stdout
+        for line in out.splitlines():
+            k, _, v = line.partition(":")
+            if k.strip() == "SSID":
+                return f"You're connected to {v.strip()}"
+        return "You're not connected to Wi-Fi"
+    if what == "disk":
+        import shutil
+
+        free = shutil.disk_usage(Path.home().anchor).free / 1e9
+        return f"{free:.0f} gigabytes free on the main drive"
+    raise ValueError(what)
+
+
 def execute_system(call: Call, dry_run: bool = False) -> str:
     n, a = call.name, call.args
     if n not in TIER1_NAMES:
@@ -235,6 +301,41 @@ def execute_system(call: Call, dry_run: bool = False) -> str:
         return f"Pressed {a['keys']}"
     if n == "read_screen":
         return "Reading the screen"  # pipeline handles the actual reading
+    if n == "open_settings":
+        from vox.tools.registry import SETTINGS_PAGES
+
+        if run:
+            _launch(f"ms-settings:{SETTINGS_PAGES[a['page']]}")
+        label = {"wifi": "Wi-Fi", "vpn": "VPN"}.get(a["page"], a["page"].replace("_", " ").capitalize())
+        return f"Opening {label} settings"
+    if n == "system_info":
+        return _system_info(a["what"])  # read-only, safe in dry run
+    if n == "calculate":
+        v = safe_eval_text(a["expression"])
+        return f"That's {v}" if v is not None else "I couldn't work that out"
+    if n == "copy_text":
+        if run:
+            subprocess.run(["powershell", "-NoProfile", "-Command", "Set-Clipboard -Value $input"],
+                           input=a["text"], text=True, timeout=10)
+        return "Copied"
+    if n == "read_clipboard":
+        text = _powershell("Get-Clipboard -Raw") if run else ""
+        return text[:400] if text else "The clipboard is empty"
+    if n == "create_folder":
+        parent = _resolve_path(a.get("location") or "Desktop")
+        target = parent / a["name"].strip().strip("\\/")
+        if target.exists():
+            return f"{target.name} already exists"
+        if run:
+            target.mkdir(parents=True)
+        return f"Created {target.name} in {parent.name}"
+    if n == "compose_email":
+        from urllib.parse import quote
+
+        q = "&".join(f"{k}={quote(a[k])}" for k in ("subject", "body") if a.get(k))
+        if run:
+            _launch(f"mailto:{quote(a.get('to', ''), safe='@.')}" + (f"?{q}" if q else ""))
+        return "Opened an email draft" + (f" to {a['to']}" if a.get("to") else "")
     if n == "unsupported":
         return "Sorry, I can't do that yet."
     raise ValueError(n)  # pragma: no cover

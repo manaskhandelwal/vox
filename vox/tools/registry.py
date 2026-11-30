@@ -32,6 +32,16 @@ def _tool(name: str, desc: str, props: dict | None = None, required: list[str] |
 
 EID = _int(0, 9999, "id of the on-screen element from the Elements list")
 
+SETTINGS_PAGES = {
+    "wifi": "network-wifi", "bluetooth": "bluetooth", "airplane_mode": "network-airplanemode",
+    "vpn": "network-vpn", "display": "display", "night_light": "nightlight", "sound": "sound",
+    "battery": "batterysaver", "power": "powersleep", "notifications": "notifications",
+    "focus": "quiethours", "apps": "appsfeatures", "default_apps": "defaultapps", "storage": "storagesense",
+    "update": "windowsupdate", "personalization": "personalization", "background": "personalization-background",
+    "mouse": "mousetouchpad", "keyboard": "typing", "privacy": "privacy", "accessibility": "easeofaccess",
+    "date_time": "dateandtime", "about": "about",
+}
+
 TIER1 = [
     _tool("open_app", "Open or launch an application.", {"name": _s("application name")}, ["name"]),
     _tool("close_app", "Close an application window.", {"name": _s("application name")}, ["name"]),
@@ -55,8 +65,22 @@ TIER1 = [
     _tool("type_text", "Type text into the focused field.", {"text": _s("text to type"), "submit": B}, ["text"]),
     _tool("press_keys", "Press a keyboard shortcut such as ctrl+s.", {"keys": _s("keys joined by +")}, ["keys"]),
     _tool("read_screen", "Read the text on screen aloud."),
+    _tool("open_settings", "Open a Windows Settings page (Wi-Fi, Bluetooth, night light, display...).",
+          {"page": _enum(list(SETTINGS_PAGES), "settings page")}, ["page"]),
+    _tool("system_info", "Say the time, date, battery level, Wi-Fi network or free disk space.",
+          {"what": _enum(["time", "date", "battery", "wifi", "disk"], "what to report")}, ["what"]),
+    _tool("calculate", "Work out arithmetic and say the answer.",
+          {"expression": _s("arithmetic with numbers, + - * / ** and brackets, e.g. 2400*15/100")}, ["expression"]),
+    _tool("copy_text", "Copy text to the clipboard.", {"text": _s("text to copy")}, ["text"]),
+    _tool("read_clipboard", "Read the clipboard aloud."),
+    _tool("create_folder", "Create a new folder.",
+          {"name": _s("new folder name"), "location": _s("optional parent folder, e.g. Desktop")}, ["name"]),
+    _tool("compose_email", "Open a new email draft in the mail app (never sends).",
+          {"to": _s("recipient"), "subject": _s("subject"), "body": _s("message text")}),
     _tool("unsupported", "Use when no tool fits the request.", {"reason": _s("short reason")}, ["reason"]),
 ]
+NEW_TOOLS = {"open_settings", "system_info", "calculate", "copy_text", "read_clipboard", "create_folder",
+             "compose_email"}
 
 TIER2 = [
     _tool("click", "Click an on-screen element.", {"element_id": EID}, ["element_id"]),

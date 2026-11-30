@@ -7,6 +7,7 @@ from vox.tools.registry import TIER1, TIER1_NAMES, validate_call
 SAMPLE_ARGS = {
     "name": "Notepad", "path": "Documents", "query": "report", "url": "example.com", "level": 30,
     "on": True, "action": None, "minutes": 5, "text": "hello", "keys": "ctrl+c", "reason": "x", "label": "tea", "submit": False,
+    "expression": "2+2", "location": "Documents", "to": "a@example.com", "subject": "hi", "body": "hello",
 }
 
 

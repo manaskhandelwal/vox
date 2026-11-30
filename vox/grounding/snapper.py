@@ -152,6 +152,8 @@ def snap_calls(calls: list[Call], index: EntityIndex, elements=None, threshold: 
             args["path"] = _snap_path(args["path"], files, threshold, utterance)
         elif c.name in FOLDER_TOOLS and "path" in args:
             args["path"] = _snap_path(args["path"], folders, threshold, utterance)
+        elif c.name == "create_folder" and args.get("location"):
+            args["location"] = _snap_path(args["location"], folders, threshold, utterance)
         elif c.name == "open_url" and "url" in args and utterance:
             args["url"] = snap_url(args["url"], utterance)
         out.append(Call(c.name, args))
