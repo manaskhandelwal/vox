@@ -16,11 +16,29 @@ from pathlib import Path
 from vox.config import DATA_DIR, ROOT
 from vox.uia.snapshot import flatten
 
-OUT = DATA_DIR / "raw" / "snapshots"
+import os
+
+TRAIN = os.environ.get("VOX_CAPTURE_SET") == "train"
+OUT = DATA_DIR / "raw" / ("snapshots_train" if TRAIN else "snapshots")
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 SETTINGS = ["display", "sound", "bluetooth", "network-wifi", "personalization-background", "colors", "taskbar",
             "appsfeatures", "defaultapps", "dateandtime", "privacy", "windowsupdate", "notifications",
             "mousetouchpad", "easeofaccess-display", "nightlight", "powersleep", "about", "multitasking"]
+# Training screens (VOX_CAPTURE_SET=train): pages disjoint from the test pages above; pages that show the
+# account, e-mail, location or licence are left out.
+SETTINGS_TRAIN = ["lockscreen", "themes", "personalization-start", "fonts", "printers", "typing", "autoplay", "usb",
+                  "network-ethernet", "network-vpn", "network-proxy", "network-airplanemode", "network-mobilehotspot",
+                  "network-status", "batterysaver", "storagesense", "clipboard", "remotedesktop", "optionalfeatures",
+                  "startupapps", "regionformatting", "speech", "gaming-gamebar", "gaming-gamemode",
+                  "easeofaccess-narrator", "easeofaccess-magnifier", "easeofaccess-highcontrast",
+                  "easeofaccess-closedcaptioning", "easeofaccess-keyboard", "easeofaccess-mouse", "privacy-webcam",
+                  "privacy-microphone", "privacy-speechtyping", "windowsdefender", "backup", "troubleshoot",
+                  "recovery", "developers", "delivery-optimization", "apps-volume", "sound-devices", "quiethours",
+                  "maps", "appsforwebsites", "videoplayback", "display-advanced", "project", "crossdevice",
+                  "deviceusage", "gaming-captures", "pen", "personalization-textinput", "easeofaccess-colorfilter",
+                  "easeofaccess-audio", "privacy-notifications", "network-advancedsettings", "bluetooth-devices"]
+if TRAIN:
+    SETTINGS = SETTINGS_TRAIN
 
 
 def windows() -> dict[int, object]:
@@ -71,10 +89,11 @@ def main() -> None:
     with auto.UIAutomationInitializerInThread():
         start = set(windows())
         settings_was_open = any((w.Name or "").strip() == "Settings" for w in windows().values())
-    parts = ["notepad", "calc", "paint"]
+    parts = ["charmap", "taskmgr", "clock"] if TRAIN else ["notepad", "calc", "paint"]
     if not settings_was_open:
         parts += [f"page:{p}" for p in SETTINGS] + ["close-settings"]
-    parts += [f"web:{p.stem}" for p in sorted((ROOT / "demo").glob("*.html"))]
+    if not TRAIN:
+        parts += [f"web:{p.stem}" for p in sorted((ROOT / "demo").glob("*.html"))]
     for part in parts:
         try:
             r = subprocess.run([sys.executable, "-m", "datagen.capture_safe", "--one", part], capture_output=True,
@@ -86,7 +105,7 @@ def main() -> None:
     with auto.UIAutomationInitializerInThread():
         for h, w in windows().items():
             n = (w.Name or "").strip()
-            if h not in start and (n in ("Settings", "Calculator") or n.endswith("- Paint") or
+            if h not in start and (n in ("Settings", "Calculator", "Character Map", "Task Manager", "Clock") or n.endswith("- Paint") or
                                    n.startswith("vox_capture_note") or n.startswith("Vox Demo")):
                 close(w)
                 print(f"closed leftover {n!r}")
@@ -113,7 +132,10 @@ def run(part: str) -> None:
         tmp.write_text("Shopping list\nmilk\neggs\nbread\n", encoding="utf-8")
         apps = [("notepad", ["notepad.exe", str(tmp)], lambda t: t.startswith(tmp.name) and t.endswith("Notepad")),
                 ("calc", ["calc.exe"], lambda t: t == "Calculator"),
-                ("paint", ["mspaint.exe"], lambda t: t.endswith("- Paint"))]
+                ("paint", ["mspaint.exe"], lambda t: t.endswith("- Paint")),
+                ("charmap", ["charmap.exe"], lambda t: t == "Character Map"),
+                ("taskmgr", ["taskmgr.exe"], lambda t: t == "Task Manager"),
+                ("clock", ["explorer.exe", "ms-clock:"], lambda t: t == "Clock")]
         for tag, cmd, pred in apps:
             if tag != part:
                 continue

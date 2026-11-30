@@ -14,6 +14,28 @@ FAKE_EMAIL = "alex.doe@example.com"
 FAKE_PHONE = "+1 555 010 0199"
 
 
+def _display_name_parts() -> set[str]:
+    """Every word of the account's full name as Windows shows it (Settings prints it on every page)."""
+    names = set()
+    try:
+        import ctypes
+        import subprocess
+
+        for fmt in (3,):  # NameDisplay
+            size = ctypes.c_ulong(0)
+            ctypes.windll.secur32.GetUserNameExW(fmt, None, ctypes.byref(size))
+            if size.value:
+                buf = ctypes.create_unicode_buffer(size.value)
+                if ctypes.windll.secur32.GetUserNameExW(fmt, buf, ctypes.byref(size)):
+                    names.add(buf.value)
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "(Get-LocalUser -Name $env:USERNAME).FullName"], capture_output=True, text=True, timeout=10)
+        names.add(r.stdout.strip())
+    except Exception:
+        pass
+    return {w for n in names for w in re.split(r"[\s\\@.]+", n) if len(w) >= 3}
+
+
 def _sensitive_tokens() -> list[str]:
     toks = set()
     try:
@@ -24,6 +46,7 @@ def _sensitive_tokens() -> list[str]:
     for k in ("USERNAME", "USERDOMAIN", "COMPUTERNAME"):
         if os.environ.get(k):
             toks.add(os.environ[k])
+    toks.update(_display_name_parts())
     return sorted((t for t in toks if t and len(t) >= 3), key=len, reverse=True)
 
 
