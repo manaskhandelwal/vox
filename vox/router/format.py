@@ -39,9 +39,17 @@ def user_content(text: str, window: str, elements: list[Element]) -> str:
     return "\n".join(lines)
 
 
-def build_messages(text: str, window: str, elements: list[Element]) -> list[dict]:
+QWEN_END = "<|im_end|>"
+
+
+def family(base: str) -> str:
+    """'gemma' for FunctionGemma (native call tokens), else 'qwen' (same call syntax as plain text)."""
+    return "gemma" if "gemma" in str(base).lower() else "qwen"
+
+
+def build_messages(text: str, window: str, elements: list[Element], fam: str = "gemma") -> list[dict]:
     return [
-        {"role": "developer", "content": SYSTEM},
+        {"role": "developer" if fam == "gemma" else "system", "content": SYSTEM},
         {"role": "user", "content": user_content(text, window, elements)},
     ]
 
@@ -62,9 +70,9 @@ def render_calls(calls: list[Call]) -> str:
     return "".join(out)
 
 
-def render_target(calls: list[Call]) -> str:
+def render_target(calls: list[Call], fam: str = "gemma") -> str:
     """Assistant-turn text used as the SFT target (mirrors the chat template)."""
-    return render_calls(calls) + RESP_START
+    return render_calls(calls) + (RESP_START if fam == "gemma" else QWEN_END)
 
 
 _CALL_RE = re.compile(re.escape(CALL_START) + r"call:([A-Za-z_]\w*)\{(.*?)\}" + re.escape(CALL_END), re.S)

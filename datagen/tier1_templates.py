@@ -35,7 +35,7 @@ STYLES = [
     "lowercase speech-transcript style with no punctuation",
     "formal or verbose phrasing",
     "commands that sound similar to this action but should map to a DIFFERENT tool or to unsupported (hard negatives)",
-    "out-of-scope requests that must map to unsupported (weather, jokes, math, sending emails, etc.)",
+    "out-of-scope requests that must map to unsupported (weather forecasts, jokes, ordering food, booking tickets, sending chat messages, etc.)",
     "ambiguous-sounding but resolvable commands",
     "commands using pronouns that still contain the target ('open that spotify thing')",
     "commands that include extra harmless detail the tools ignore",
@@ -60,6 +60,10 @@ Rules:
 - "delete this"/"delete the selected file" uses delete_file with path "selected".
 - Requests no tool can do map to unsupported with a short reason.
 - Media keys: media action play_pause/next/previous. Window arrangement: window action.
+- Settings pages (Wi-Fi, Bluetooth, night light, display, sound, notifications...) use open_settings; "turn on bluetooth" or "switch off wifi" also maps to open_settings with that page (Vox opens the page; it cannot flip radios itself).
+- Questions about the current time, date, battery, Wi-Fi network or free disk space use system_info.
+- Arithmetic, percentages and unit-free math use calculate with a Python arithmetic expression ("15 percent of 2400" -> "2400*15/100").
+- Emails use compose_email (it only opens a draft); leave out fields the user did not say.
 - Never include real personal data. Vary vocabulary and sentence structure a lot; no near-duplicates.
 - args_json is a JSON object string of the arguments."""
 
@@ -107,11 +111,13 @@ def _tool_doc() -> str:
     return "\n".join(lines)
 
 
-def build_requests(n_templates: int = 40) -> list[dict]:
+def build_requests(n_templates: int = 40, only: set[str] | None = None, prefix: str = "t1") -> list[dict]:
     tool_doc = _tool_doc()
     reqs = []
     for t in TIER1:
         name = t["function"]["name"]
+        if only and name not in only:
+            continue
         for si, style in enumerate(STYLES):
             user = (
                 f"Functions:\n{tool_doc}\n\n{SLOT_DOC}\n\n"
@@ -120,7 +126,7 @@ def build_requests(n_templates: int = 40) -> list[dict]:
                 + f".\nStyle for this batch: {style}.\n"
                 "Use slots for most variable parts so templates can be expanded."
             )
-            reqs.append(make_request(f"t1-{name}-{si:02d}", SYSTEM, user, SCHEMA, max_tokens=16000, effort="low"))
+            reqs.append(make_request(f"{prefix}-{name}-{si:02d}", SYSTEM, user, SCHEMA, max_tokens=16000, effort="low"))
     return reqs
 
 
@@ -129,17 +135,20 @@ def main() -> None:
     ap.add_argument("--pilot", action="store_true")
     ap.add_argument("--budget-usd", type=float, default=50.0)
     ap.add_argument("--n-per-template", type=int, default=2)
+    ap.add_argument("--tools", default="", help="comma-separated tool names (default: all)")
+    ap.add_argument("--tag", default="tier1", help="output name prefix")
     args = ap.parse_args()
 
-    reqs = build_requests()
-    out = DATA_DIR / "raw" / ("tier1_pilot.jsonl" if args.pilot else "tier1_batch.jsonl")
+    only = set(args.tools.split(",")) if args.tools else None
+    reqs = build_requests(only=only, prefix="t1" if args.tag == "tier1" else args.tag)
+    out = DATA_DIR / "raw" / (f"{args.tag}_pilot.jsonl" if args.pilot else f"{args.tag}_batch.jsonl")
     if args.pilot:
         rng = random.Random(1)
         reqs = rng.sample(reqs, 5)
     rows = run_batch(reqs, out, budget_usd=args.budget_usd, est_out_tokens=6000, est_in_tokens=2500)
     templates = load_templates(rows)
     records, dropped = expand(templates, n_per_template=args.n_per_template)
-    name = "tier1_pilot_examples.jsonl" if args.pilot else "tier1_examples.jsonl"
+    name = f"{args.tag}_pilot_examples.jsonl" if args.pilot else f"{args.tag}_examples.jsonl"
     write_jsonl(records, DATA_DIR / name)
     errs = sum(1 for r in rows if "error" in r)
     print(f"rows={len(rows)} errors={errs} templates={len(templates)} dropped={dropped} examples={len(records)} spent=${spent_usd():.2f}")

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from vox import config
 from vox.calls import Call
-from vox.router.format import RESP_START, build_messages, parse_output
+from vox.router.format import QWEN_END, RESP_START, build_messages, family, parse_output
 from vox.tools.registry import TOOLS
 from vox.uia.snapshot import Element
 
@@ -17,12 +17,19 @@ class Router:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
+        import json
+        import os
+
+        if adapter and base == config.ROUTER_BASE and (Path(adapter) / "adapter_config.json").exists():
+            base = json.loads((Path(adapter) / "adapter_config.json").read_text())["base_model_name_or_path"]
+        self.base, self.fam = base, family(base)
+        offline = os.environ.get("VOX_ALLOW_DOWNLOAD") != "1"
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         dtype = torch.bfloat16 if self.device == "cuda" else torch.float32
         try:  # offline: never download at runtime
             tok_src = adapter if adapter and (Path(adapter) / "tokenizer_config.json").exists() else base
-            self.tok = AutoTokenizer.from_pretrained(tok_src, local_files_only=True)
-            model = AutoModelForCausalLM.from_pretrained(base, dtype=dtype, local_files_only=True)
+            self.tok = AutoTokenizer.from_pretrained(tok_src, local_files_only=offline)
+            model = AutoModelForCausalLM.from_pretrained(base, dtype=dtype, local_files_only=offline)
         except (OSError, ValueError) as e:
             raise RuntimeError(f"Router model '{base}' not available offline ({type(e).__name__}). "
                                "Run: python scripts/download_models.py") from e
@@ -34,6 +41,7 @@ class Router:
         self.model = model.to(self.device).eval()
         self.stop_ids = [i for i in {self.tok.convert_tokens_to_ids(RESP_START),
                                      self.tok.convert_tokens_to_ids("<end_of_turn>"),
+                                     self.tok.convert_tokens_to_ids(QWEN_END),
                                      self.tok.eos_token_id} if isinstance(i, int) and i >= 0]
         # Fine-tuned adapters are trained without tool declarations in the prompt.
         self.with_tools = (adapter is None) if with_tools is None else with_tools
@@ -42,8 +50,8 @@ class Router:
 
     def prompt_ids(self, text: str, window: str, elements: list[Element]):
         return self.tok.apply_chat_template(
-            build_messages(text, window, elements), tools=TOOLS if self.with_tools else None,
-            add_generation_prompt=True,
+            build_messages(text, window, elements, self.fam), tools=TOOLS if self.with_tools else None,
+            add_generation_prompt=True, enable_thinking=False,
             return_tensors="pt", return_dict=True,
         )
 
@@ -65,8 +73,10 @@ class Router:
         """Greedy decode several prompts at once (left padding). Used by the evaluator."""
         import torch
 
-        prompts = [self.tok.apply_chat_template(build_messages(t, w, e), tools=TOOLS if self.with_tools else None,
-                                                add_generation_prompt=True, tokenize=False) for t, w, e in items]
+        prompts = [self.tok.apply_chat_template(build_messages(t, w, e, self.fam),
+                                                tools=TOOLS if self.with_tools else None,
+                                                add_generation_prompt=True, tokenize=False, enable_thinking=False)
+                   for t, w, e in items]
         self.tok.padding_side = "left"
         enc = self.tok(prompts, return_tensors="pt", padding=True, add_special_tokens=False).to(self.device)
         with torch.inference_mode():

@@ -18,16 +18,16 @@ from pathlib import Path
 
 from vox import config
 from vox.calls import Call
-from vox.router.format import build_messages, render_target
+from vox.router.format import build_messages, family, render_target
 from vox.uia.snapshot import Element
 
 
-def encode(tok, rec: dict, max_len: int = 1024) -> tuple[list[int], int] | None:
+def encode(tok, rec: dict, max_len: int = 1024, fam: str = "gemma") -> tuple[list[int], int] | None:
     """Return (ids, n_prompt). None if too long."""
     els = [Element.from_dict(e) for e in (rec.get("shown") or [])]
-    prompt = tok.apply_chat_template(build_messages(rec["text"], rec.get("window", ""), els),
-                                     add_generation_prompt=True, tokenize=False)
-    target = render_target([Call.from_dict(c) for c in rec["calls"]])
+    prompt = tok.apply_chat_template(build_messages(rec["text"], rec.get("window", ""), els, fam),
+                                     add_generation_prompt=True, tokenize=False, enable_thinking=False)
+    target = render_target([Call.from_dict(c) for c in rec["calls"]], fam)
     p_ids = tok(prompt, add_special_tokens=False)["input_ids"]
     t_ids = tok(target, add_special_tokens=False)["input_ids"]
     ids = p_ids + t_ids
@@ -69,7 +69,8 @@ def main() -> None:
     recs = [json.loads(l) for l in Path(args.data).read_text(encoding="utf-8").splitlines() if l.strip()]
     if args.limit:
         recs = recs[: args.limit]
-    enc = [e for e in (encode(tok, r, args.max_len) for r in recs) if e]
+    fam = family(args.base)
+    enc = [e for e in (encode(tok, r, args.max_len, fam) for r in recs) if e]
     print(f"examples={len(enc)} (dropped {len(recs) - len(enc)} too long)", flush=True)
 
     model = AutoModelForCausalLM.from_pretrained(args.base, torch_dtype=torch.bfloat16).cuda()
