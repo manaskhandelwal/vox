@@ -37,8 +37,8 @@
   thead tr:last-child th { border-bottom: .6pt solid #000; }
   tbody tr:last-child td { border-bottom: 1.2pt solid #000; }
   tr.best td { font-weight: bold; }
+  tr.sep td { border-top: .6pt solid #000; }
   code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 8.4pt; }
-  .eq { text-align: center; margin: 4pt 0 6pt; font-style: italic; }
   .refs { font-size: 8.4pt; line-height: 1.25; }
   .refs ol { padding-left: 1.8em; }
   .refs li { margin-bottom: 2.5pt; text-align: left; }
@@ -48,52 +48,51 @@
 </head>
 <body>
 <header>
-  <h1>Vox: Offline Voice Control of Windows with a 270M-Parameter Model</h1>
+  <h1>Vox: Voice and Text Control of Windows with Small Fine-Tuned Language Models</h1>
   <div class="author-row">
     <div class="author"><div class="authors">Manas Khandelwal</div><div class="affil">Bennett University</div><div class="mail">E23CSEU0975@bennett.edu.in</div></div>
     <div class="author"><div class="authors">Dr. Naween Kumar</div><div class="affil">Bennett University</div><div class="mail">Naween.Kumar1@bennett.edu.in</div></div>
   </div>
 </header>
 
-<div class="abstract"><b>Abstract</b>&mdash;Voice assistants that act on a computer usually send speech to the cloud or rely on
-multi-billion-parameter models that do not fit on a consumer laptop. We present Vox, a voice assistant for Windows that runs
-entirely offline on a laptop with a 4&nbsp;GB GPU. A 270M-parameter function-calling model (FunctionGemma) adapted with LoRA maps a
-transcript from an on-device recogniser to up to three calls drawn from 23 system tools and 6 on-screen actions. On-screen
-actions are grounded in the Windows UI Automation (accessibility) tree: the foreground window's controls are ranked against
-the command and the 15 most relevant are shown to the model, so no vision model is needed. To make the model robust to speech,
-we (i) train it on the recogniser's real output for synthesised, noise-corrupted speech, (ii) train system commands with an
-unrelated window in context, as at runtime, and (iii) snap decoded names to real apps, files, folders and spoken web
-addresses on the user's machine. On 600 held-out commands spoken by unseen voices with noise, exact-call accuracy rises from
-2.3% for the base model to 56.5%, tool-sequence accuracy from 4.3% to 77.2%, and router median latency falls from 3.8&nbsp;s to
-0.57&nbsp;s. Training system commands with an unrelated window in context raises accuracy when a window is open from 7.7% to 54.3%.
-The whole training set was generated for US$39.47.</div>
-<div class="keywords"><i>Index Terms</i>&mdash;voice assistant, function calling, small language models, edge AI, LoRA,
-accessibility, UI Automation, speech recognition robustness.</div>
+<div class="abstract"><b>Abstract</b>&mdash;Voice assistants that operate a computer usually send speech and screen content to large
+cloud models. We present Vox, an assistant that controls Windows from spoken or typed commands with models small enough to run on
+a consumer machine. A fine-tuned language model maps a transcript, the foreground window's title and the 15 most relevant
+accessibility-tree controls to up to three calls over 36 functions (29 system tools and 7 on-screen actions); decoded names are
+snapped to real apps, files and folders. We generate 80,217 training examples with an LLM for US$46, train LoRA adapters for four
+base models from 0.27B to 4B parameters on serverless cloud GPUs for US$14.45 in total, and evaluate on seven test sets: held-out
+commands as clean text, as noisy synthetic speech transcribed by four recognisers, with an unrelated window in front, on the seven
+new tools, and on 446 commands over 22 real Windows screens. Accuracy rises steadily with model size; Qwen3-4B gets every call and
+argument right for 90.6% of clean commands, 85.9% of noisy spoken commands with Whisper and name hints, and 83.6% of commands on
+real screens, against 74.7%, 56.5% and no real-screen test for our earlier 270M system. Fine-tuned Qwen3-0.6B already exceeds
+zero-shot Claude Opus 5.5 on clean text (87.7% vs. 84.3%). Replacing the on-device recogniser by Whisper with name hints halves the
+word error rate (29.6% &rarr; 14.6%) and is the largest single gain for spoken use.</div>
+<div class="keywords"><i>Index Terms</i>&mdash;voice assistant, function calling, small language models, LoRA, scaling,
+accessibility, UI Automation, speech recognition, cloud GPU training.</div>
 
 <div class="cols">
 
 <h2>I. Introduction</h2>
-<p class="noindent">Controlling a computer by voice is useful to everyone and essential to people who cannot comfortably use
-a keyboard and mouse. Today's options force a trade-off. Built-in tools such as Windows Voice Access [12] run locally but
-require exact command phrases and exact control names. Assistants built on large language models understand loose phrasing
-but send audio and screen content to a remote server, and screenshot-driven computer-use agents need vision-language models
-far too large for a consumer GPU [8], [9].</p>
-<p>TinyAgent [1] showed that this trade-off is not fixed: a 1.1B-parameter model fine-tuned for function calling matched
-GPT-4-Turbo on a Mac assistant benchmark while running on the laptop. Two gaps remain when the input is speech and the target
-is arbitrary desktop software. First, speech recognition errors corrupt <i>argument values</i> (app names, file names, numbers)
-more than the overall structure of the call, a pattern also reported for spoken tool calling [13], [14]. Second, a tool
-list cannot cover the buttons and fields of every application on screen.</p>
-<p>Vox addresses both gaps with a pipeline of small models totalling under 1&nbsp;GB (Fig.&nbsp;1). Its contributions are:</p>
+<p class="noindent">Controlling a computer by voice is useful to everyone and essential to people who cannot comfortably use a
+keyboard and mouse. Built-in tools such as Windows Voice Access [12] run locally but need exact command phrases and control names.
+Assistants built on large language models understand loose phrasing but send audio and screen content to a remote server, and
+screenshot-driven computer-use agents rely on vision-language models with billions of parameters [8], [9], [17].</p>
+<p>TinyAgent [1] showed that a 1.1B model fine-tuned for function calling can match GPT-4-Turbo on a fixed assistant tool set.
+Vox asks how far this idea goes for a desktop assistant whose input is <i>speech</i> and whose targets include <i>arbitrary
+on-screen controls</i>. Our first version used a 270M model and reached 56.5% exact accuracy on noisy spoken commands, so one
+command in two failed. This paper analyses where those errors came from and removes them one at a time: the recogniser, the
+model size, the training data and the coverage of the action set.</p>
+<p>Our contributions are:</p>
 <ol>
-  <li><b>Accessibility-tree control with a sub-1B model.</b> We snapshot the foreground window's UI Automation tree, rank its
-  controls against the utterance (&ldquo;Element-RAG&rdquo;, the screen analogue of TinyAgent's Tool-RAG) and let a 270M model
-  choose <code>click</code>, <code>type_into</code> and related actions by element id.</li>
-  <li><b>Speech-robust arguments.</b> We train on the recogniser's actual transcripts of synthesised, noise-corrupted speech, and
-  snap decoded names to entities that exist on the user's machine.</li>
-  <li><b>Context-robust routing.</b> We identify a train/runtime mismatch: at runtime some window is always focused, but system
-  commands were trained without one. Adding unrelated screens to those training examples raises accuracy with a window open
-  from 7.7% to 54.3%.</li>
-  <li><b>An ablation on 600 held-out spoken commands</b> and a latency profile on a consumer laptop (RTX 3050, 4&nbsp;GB).</li>
+  <li><b>An accessibility-tree assistant with 36 functions.</b> The router chooses system tools or on-screen actions by element
+  id, using the Windows UI Automation tree ranked by Element-RAG, with no vision model.</li>
+  <li><b>A data pipeline and four test conditions</b>: 80,217 LLM-generated training examples (US$46), held-out templates,
+  noisy synthetic speech, unrelated-window distractors, a new-tools set and a 446-command real-screen set.</li>
+  <li><b>A controlled scaling study</b> of four base models (0.27B&ndash;4B) trained on identical data, with bootstrap
+  intervals, three seeds and a zero-shot Claude Opus 5.5 reference.</li>
+  <li><b>A recogniser study</b> of four speech recognisers on the same 600 noisy commands, measuring word error, name survival
+  and the downstream accuracy of every router.</li>
+  <li><b>A cost profile</b>: all training and evaluation ran on per-second-billed cloud H100s for US$14.45.</li>
 </ol>
 
 <figure class="wide">
@@ -101,21 +100,21 @@ list cannot cover the buttons and fields of every application on screen.</p>
   <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#333"/></marker></defs>
   <g font-size="10.5" text-anchor="middle">
     <rect x="4" y="38" width="78" height="46" rx="5" fill="#eef3fa" stroke="#1f4e8c"/>
-    <text x="43" y="57" font-weight="bold">Push-to-talk</text><text x="43" y="72">Ctrl+Space</text>
+    <text x="43" y="57" font-weight="bold">Speech / text</text><text x="43" y="72">Ctrl+Space</text>
     <rect x="100" y="38" width="88" height="46" rx="5" fill="#eef3fa" stroke="#1f4e8c"/>
-    <text x="144" y="57" font-weight="bold">Moonshine ASR</text><text x="144" y="72">on-device</text>
+    <text x="144" y="57" font-weight="bold">Whisper ASR</text><text x="144" y="72">+ name hints</text>
     <rect x="206" y="4" width="110" height="46" rx="5" fill="#f6f1e7" stroke="#8c6a1f"/>
     <text x="261" y="23" font-weight="bold">UIA snapshot</text><text x="261" y="38">foreground window</text>
     <rect x="206" y="72" width="110" height="46" rx="5" fill="#f6f1e7" stroke="#8c6a1f"/>
     <text x="261" y="91" font-weight="bold">Element-RAG</text><text x="261" y="106">top-15 controls</text>
     <rect x="336" y="38" width="112" height="46" rx="5" fill="#e9f5ec" stroke="#2c7a3f" stroke-width="1.6"/>
-    <text x="392" y="57" font-weight="bold">Router</text><text x="392" y="72">FunctionGemma-270M</text><text x="392" y="80" font-size="8.5" dy="2">+ LoRA</text>
+    <text x="392" y="57" font-weight="bold">Router</text><text x="392" y="72">Qwen3 0.6&#8211;4B + LoRA</text>
     <rect x="466" y="38" width="86" height="46" rx="5" fill="#e9f5ec" stroke="#2c7a3f"/>
     <text x="509" y="57" font-weight="bold">Entity snapper</text><text x="509" y="72">apps, files, URLs</text>
     <rect x="570" y="4" width="146" height="46" rx="5" fill="#fbeaea" stroke="#8c1f1f"/>
     <text x="643" y="23" font-weight="bold">Safety confirmation</text><text x="643" y="38">spoken yes / no</text>
     <rect x="570" y="72" width="146" height="46" rx="5" fill="#eef3fa" stroke="#1f4e8c"/>
-    <text x="643" y="91" font-weight="bold">Execute + feedback</text><text x="643" y="106">tools / UIA, Kokoro TTS</text>
+    <text x="643" y="91" font-weight="bold">Execute + feedback</text><text x="643" y="106">36 functions, Kokoro TTS</text>
     <path d="M82,61 L98,61" stroke="#333" marker-end="url(#ar)"/>
     <path d="M188,61 L196,61 L196,27 L204,27" stroke="#333" fill="none" marker-end="url(#ar)"/>
     <path d="M261,50 L261,70" stroke="#333" marker-end="url(#ar)"/>
@@ -127,238 +126,316 @@ list cannot cover the buttons and fields of every application on screen.</p>
     <text x="196" y="140" font-size="9.5" fill="#444" text-anchor="start">transcript + window title + 15 elements &#8594; up to 3 calls &#8594; names snapped &#8594; destructive calls confirmed &#8594; executed</text>
   </g>
 </svg>
-<figcaption><b>Fig. 1.</b> The Vox pipeline. Every stage runs on the laptop; no audio, text or screen content leaves the machine at
-runtime. The router sees the transcript, the foreground window's title and the 15 controls most relevant to the command, and
-emits up to three calls in FunctionGemma's native call syntax.</figcaption>
+<figcaption><b>Fig. 1.</b> The Vox pipeline. The router sees the transcript, the foreground window's title and the 15 controls most
+relevant to the command, and emits up to three calls. Recognition hints are the names of installed apps and nearby folders.</figcaption>
 </figure>
 
 <h2>II. Related Work</h2>
 <h3>A. Function calling with small models</h3>
-<p class="noindent">Toolformer [7] and Gorilla [6] showed that language models can learn to emit API calls. TinyAgent [1]
-moved this to the edge, combining a fine-tuned 1.1B model, retrieval over tool descriptions (Tool-RAG) and local Whisper [11]
-speech input. Later work confirms that small models need task-specific fine-tuning to call functions reliably [15].
-FunctionGemma [3] is a 270M model released specifically as a base for such fine-tuning. Vox follows TinyAgent's recipe but
-moves from a fixed tool set to tools plus on-screen controls, and from clean typed queries to recognised speech.</p>
+<p class="noindent">Toolformer [7] and Gorilla [6] showed that language models can learn to emit API calls, and the Berkeley
+Function Calling Leaderboard [18] measures this across models. TinyAgent [1] moved function calling to the edge with a fine-tuned
+1.1B model and retrieval over tool descriptions. Small models need task-specific fine-tuning to call functions reliably [15];
+FunctionGemma [3] (270M) and the Qwen3 family [19] are open bases for such fine-tuning. We compare both families under one recipe.</p>
 <h3>B. Computer-use agents</h3>
-<p class="noindent">UFO [8] controls Windows applications using GPT-4V together with UI Automation; OSWorld [9] benchmarks
-screenshot-driven agents and finds small vision models far from reliable. Both rely on large remote models. Vox uses only the
-text of the accessibility tree, which keeps the input to a few hundred tokens and avoids a vision model entirely.</p>
+<p class="noindent">UFO [8] controls Windows applications with GPT-4V and UI Automation; OSWorld [9] and Windows Agent Arena [17]
+benchmark screenshot-driven agents, where open 2B&ndash;8B vision models still complete well under 60% of tasks. Vox works on the
+text of the accessibility tree, which keeps inputs to a few hundred tokens, and handles single commands rather than long tasks.</p>
 <h3>C. Spoken tool calling</h3>
-<p class="noindent">Recent benchmarks of voice agents [13], [14] find that speech errors mostly preserve the structure of the
-call and corrupt its argument values. This motivates our two argument-level defences: training on real recogniser output and
-snapping arguments to known entities. We use Moonshine [4], a recogniser designed for low-latency on-device use, and Kokoro [5]
-for speech synthesis.</p>
+<p class="noindent">Benchmarks of voice agents [13], [14] find that speech errors mostly corrupt argument values rather than the
+structure of the call. We measure this directly by running every router on the transcripts of four recognisers, from the
+on-device Moonshine [4] to Whisper [11], whose standing on the Open ASR Leaderboard is reported in [20].</p>
 
 <h2>III. System Design</h2>
 <h3>A. Actions</h3>
-<p class="noindent">Vox exposes 29 functions. The 23 <i>system tools</i> (Tier&nbsp;1) open, close and switch apps; open folders
-and files; search files; delete to the Recycle Bin; open URLs and web searches; set volume and brightness; control media;
-set timers and reminders; take screenshots; lock the screen; toggle dark mode; snap windows; type text; press shortcuts; read
-the screen aloud; and <code>unsupported</code> for requests outside this set. The 6 <i>on-screen actions</i> (Tier&nbsp;2) are
-<code>click</code>, <code>type_into</code>, <code>focus</code>, <code>scroll</code>, <code>select_option</code> and
-<code>read_element</code>, each addressing a control by the element id the router was shown. A single router chooses between
-tiers, so one command can mix them.</p>
+<p class="noindent">Vox exposes 36 functions. The 30 <i>system tools</i> open, close and switch apps; open folders and files;
+search files; delete to the Recycle Bin; open URLs and web searches; set volume and brightness; control media; set timers and
+reminders; take screenshots; lock the screen; toggle dark mode; snap windows; type text; press shortcuts; read the screen;
+and <code>unsupported</code>. Version 2 adds seven: <code>open_settings</code> (23 Settings pages such as Wi-Fi, Bluetooth
+and night light), <code>system_info</code> (time, date, battery, Wi-Fi network, free disk), <code>calculate</code> (an
+arithmetic expression evaluated by a restricted parser that accepts only numbers and operators), <code>copy_text</code>,
+<code>read_clipboard</code>, <code>create_folder</code> and <code>compose_email</code>, which opens a draft and never sends. The
+6 <i>on-screen actions</i> are <code>click</code>, <code>type_into</code>, <code>focus</code>, <code>scroll</code>,
+<code>select_option</code> and <code>read_element</code>, each addressing a control by id. One router chooses among all of them.</p>
 <h3>B. Accessibility snapshot and Element-RAG</h3>
-<p class="noindent">On each command Vox walks the foreground window's UI Automation tree and keeps interactive controls
-(buttons, edit boxes, list items, links and 10 other roles) and readable text, each as <i>(id, role, name, value,
-parent)</i>. Windows easily expose hundreds of such controls, too many for a 270M model's context and attention. Element-RAG
-scores every control by fuzzy token-set similarity between the utterance (without stop words) and the control's name,
-automation id and value, adds a quarter of its similarity to the parent's name and a fixed bonus when the utterance names the
-control's role (&ldquo;box&rdquo; &rarr; Edit, &ldquo;button&rdquo; &rarr; Button), slightly demotes plain text, and keeps the
-top 15.
-On held-out screens the correct control is among the 15 shown in 94.6% of cases.</p>
+<p class="noindent">On each command Vox walks the foreground window's UI Automation tree and keeps interactive controls and
+readable text as <i>(id, role, name, value, parent)</i>. Element-RAG scores every control by fuzzy token-set similarity between
+the utterance and the control's name, automation id and value, adds a quarter of the parent's score and a bonus when the utterance
+names the control's role, and keeps the top 15. On held-out synthetic screens the correct control is among them in 94.6% of cases.</p>
 <h3>C. Router</h3>
-<p class="noindent">The router is FunctionGemma-270M with a LoRA adapter [2] (rank 16, &alpha;&nbsp;=&nbsp;32, all linear layers;
-3.8M trainable parameters). Because the adapter learns the tool set, the fine-tuned router is prompted <i>without</i> tool
-schemas: a system line, the window title, the shown elements and the command. Without screen elements this prompt is about
-102 tokens, against 1,729 tokens for the base model with all 29 schemas in the prompt, which is the main source of the
-latency gain in Table&nbsp;II. The output is parsed from FunctionGemma's native call syntax and capped at three calls.</p>
-<h3>D. Entity snapping</h3>
-<p class="noindent">After decoding, string arguments are replaced by the closest real entity when the match is strong enough.
-At start-up Vox indexes installed apps (250 on the test laptop) and files and folders under the user profile to depth 5
-(11,493). Similarity is the maximum of fuzzy string ratios and a phonetic ratio over Metaphone codes [16], so that
-&ldquo;spot if I&rdquo; can still reach Spotify; phonetic matches count only when both codes have at least four sounds, which
-stops short codes from matching by accident (&ldquo;recycle&rdquo; vs. &ldquo;SQL&rdquo;). Because the router tends to shorten
-names, candidate spans of the original utterance around the decoded value are also scored; a spoken extension (&ldquo;notes dot
-text&rdquo;) is binding; and for <code>open_url</code> a domain the user actually said overrides a rewritten one
-(&ldquo;zappush.com&rdquo; had become &ldquo;zap.com&rdquo;). Matches below a threshold of 78/100 are left unchanged.</p>
-<h3>E. Safety</h3>
-<p class="noindent">Deleting a file, closing an app, locking the screen, closing shortcuts (Alt+F4, Ctrl+W, Delete) and typing
-followed by Enter are spoken back with the <i>resolved</i> target (&ldquo;Delete notes.txt?&rdquo;) and run only after a spoken
-&ldquo;yes&rdquo;. Deletion always goes to the Recycle Bin. A bare &ldquo;yes&rdquo; or &ldquo;no&rdquo; heard outside a
-confirmation is never routed as a command, and <code>unsupported</code> is never executed.</p>
+<p class="noindent">The router is a base language model with a LoRA adapter [2] (rank 16, &alpha;&nbsp;=&nbsp;32, all linear
+layers). It is prompted without tool schemas, since the adapter learns the tool set: a system line, the window title, the shown
+elements and the command (about 100 tokens without elements). Calls are written in FunctionGemma's call syntax; for Qwen3 the same
+syntax is plain text ending in the chat end token, so one parser serves every base. Trainable parameters are 3.8M (FunctionGemma-270M),
+10.1M (Qwen3-0.6B), 17.4M (Qwen3-1.7B) and 33.0M (Qwen3-4B-Instruct-2507).</p>
+<h3>D. Speech recognition with name hints</h3>
+<p class="noindent">Version 1 used Moonshine-small on the laptop. Version 2 uses Whisper large-v3-turbo through faster-whisper and
+passes up to 80 names as decoding hints: installed apps and folders in the home, Desktop, Documents and Downloads directories.
+Unusual names (&ldquo;zappush.com&rdquo;) are then spelled as they exist instead of as common words (&ldquo;zapposch.com&rdquo;).
+Moonshine remains available for machines without a GPU.</p>
+<h3>E. Entity snapping and safety</h3>
+<p class="noindent">After decoding, string arguments are replaced by the closest real app, file or folder when the match is strong
+(a maximum of fuzzy and Metaphone [16] ratios, threshold 78/100); a spoken file extension is binding, and a web domain the user said
+overrides a rewritten one. Deleting, closing apps, locking, closing shortcuts and typing followed by Enter are confirmed aloud with
+the resolved target, deletion goes to the Recycle Bin, and <code>unsupported</code> is never executed.</p>
 
-<h2>IV. Training Data</h2>
-<p class="noindent">All examples were generated with Claude Opus 5.5 through the Message Batches API for US$39.47 and validated
-in code (tool exists, arguments match the schema, element ids exist on the screen); failures were dropped.</p>
-<p><b>Tier 1.</b> For each tool and 25 speaking styles (plain, polite, slangy, very short, indirect, rambling with fillers,
-self-corrections and others) the model wrote slot templates, which were filled from lists of apps, files, folders and numbers.
-This yields 37,369 examples from 11,474 templates, including chained commands of two or three calls and refusals.</p>
-<p><b>Tier 2.</b> To keep real screen content on the laptop, screens were <i>synthesised</i>: for 262 described views of common
-apps (Settings pages, Explorer views, Save dialogs, Notepad, Calculator, browser pages) the model wrote a plausible element list
-and commands addressing those elements. Local augmentation shuffled, dropped and renumbered elements, remapping ids in the
-calls. This yields 35,151 examples.</p>
-<p><b>Splits.</b> Train and evaluation sets are split by template id, so no evaluation template is seen in training, and
-evaluation rows identical to a training row are dropped. The shared training subset has 28,000 examples (14,000 per tier;
-70% single calls, 27% two calls, 3% three calls; 8% <code>unsupported</code>).</p>
-<p><b>Noisy speech.</b> Each command was synthesised by Kokoro with a random voice and speed (0.85&ndash;1.15), mixed with
-white or brown noise at no added noise, 20&nbsp;dB or 10&nbsp;dB SNR, and transcribed by Moonshine. The noisy training set
-contains the recogniser's transcript and the clean original for each record (31,007 rows), so the model sees both spellings
-of the same intent. Four voices were held out for evaluation.</p>
-<p><b>Unrelated screens.</b> In the final training set (<i>ctx</i>), half of the Tier-1 examples carry the window and top-15
-elements of a random Tier-2 screen, so the router learns that &ldquo;volume thirty&rdquo; is a system command even when
-Settings or a browser is in front.</p>
-<p><b>Training.</b> One epoch of supervised fine-tuning (AdamW, learning rate 2&times;10<sup>&minus;4</sup>, bf16) with the
-loss on the call tokens only, on the RTX 3050 laptop GPU.</p>
+<h2>IV. Data</h2>
+<p class="noindent">All examples were written by Claude Opus 5.5 through the Message Batches API and validated in code (the tool
+exists, arguments match the schema, element ids exist on the screen). Table&nbsp;I compares the two versions.</p>
+<p><b>Tier 1 (system tools).</b> For each tool and 25 speaking styles (plain, polite, slangy, very short, indirect, rambling,
+self-corrections, accessibility-minded, out-of-scope and others) the LLM wrote slot templates, filled from lists of apps, files,
+folders and numbers. Version 2 adds 10,689 training examples for the seven new tools (US$6.81). Fourteen v1 evaluation rows and
+the matching training rows that labelled a now-supported request as <code>unsupported</code> (&ldquo;what time is it&rdquo;,
+&ldquo;turn on Bluetooth&rdquo;) were removed rather than relabelled.</p>
+<p><b>Tier 2 (on-screen).</b> 262 described views of common apps were synthesised as element lists with commands addressing them,
+then augmented by shuffling and renumbering. Version 1 trained on a 28,000-example subset; version 2 uses every example outside
+the held-out templates.</p>
+<p><b>Speech and context.</b> Commands were spoken by Kokoro [5] with a random voice and speed, mixed with white or brown noise at
+no added noise, 20&nbsp;dB or 10&nbsp;dB SNR, and transcribed by Moonshine; training keeps both spellings. Half of the Tier-1
+examples carry an unrelated Tier-2 screen in context, because at runtime some window is always in front.</p>
+<p><b>Splits.</b> Train and test are split by template id, so no test template is seen in training.</p>
 
-<h2>V. Evaluation</h2>
+<figure>
+<table>
+<thead><tr><th></th><th>v1</th><th>v2</th></tr></thead>
+<tbody>
+<tr><td>Functions</td><td>29</td><td>36</td></tr>
+<tr><td>Training rows</td><td>31,007</td><td>80,217</td></tr>
+<tr><td>&nbsp;&nbsp;Tier-1 / Tier-2</td><td>15,519 / 15,488</td><td>45,987 / 34,230</td></tr>
+<tr><td>&nbsp;&nbsp;1 / 2 / 3 calls</td><td>&ndash;</td><td>55,342 / 22,214 / 2,661</td></tr>
+<tr><td>&nbsp;&nbsp;with an unrelated screen</td><td>7,756</td><td>23,180</td></tr>
+<tr><td>&nbsp;&nbsp;with an <code>unsupported</code> call</td><td>&ndash;</td><td>8,516</td></tr>
+<tr><td>Distinct templates</td><td>&ndash;</td><td>27,232</td></tr>
+<tr><td>Test inputs per model</td><td>600</td><td>6,238</td></tr>
+<tr><td>Generation cost (US$)</td><td>39.47</td><td>46.28</td></tr>
+</tbody>
+</table>
+<figcaption><b>Table I.</b> Training and test data. v2 test inputs: 594 v1 held-out commands as clean text and under four
+recogniser conditions, 294 with an unrelated window, 967&nbsp;&times;&nbsp;2 new-tool commands and 446 real-screen commands.</figcaption>
+</figure>
+
+<p><b>Real-screen test set.</b> To test beyond synthesised screens, a capture script opened Notepad, Calculator, Paint and 19
+Windows Settings pages on the test laptop, recorded each window's UI Automation tree (24&ndash;200 elements), and closed only the
+windows it had opened. After redaction, Claude wrote 20 commands per screen with gold calls, and ids were checked to exist,
+giving 446 commands that no model was trained on. Because the labels come from Claude, this set is likely to favour Claude.</p>
+
+<h2>V. Training on Cloud GPUs</h2>
+<p class="noindent">Each adapter was trained for one epoch (2,507 steps, effective batch 32, AdamW, learning rate
+2&times;10<sup>&minus;4</sup> with cosine decay, bf16, loss on call tokens only) on one NVIDIA H100 through Modal, a serverless
+platform billed per second while a container runs. Each job trains, evaluates and exits, so no GPU stays idle. A 30-step timing
+probe of each model was run first to size the budget; it also exposed an out-of-memory failure of
+the 4B model at batch 16, which was rerun with batch 8 and 4 accumulation steps.</p>
+
+<figure>
+<table>
+<thead><tr><th>Base model</th><th>Params</th><th>LoRA params</th><th>s / step</th><th>Train time</th></tr></thead>
+<tbody>
+<tr><td>FunctionGemma-270M</td><td>0.27B</td><td>3.8M</td><td>0.22</td><td>9 min</td></tr>
+<tr><td>Qwen3-0.6B</td><td>0.6B</td><td>10.1M</td><td>0.42</td><td>18 min</td></tr>
+<tr><td>Qwen3-1.7B (3 seeds)</td><td>1.7B</td><td>17.4M</td><td>0.53&ndash;0.62</td><td>22&ndash;26 min</td></tr>
+<tr><td>Qwen3-4B-Instruct-2507</td><td>4.0B</td><td>33.0M</td><td>1.14</td><td>48 min</td></tr>
+<tr class="sep"><td colspan="4">All training, probes and evaluation (Modal, H100)</td><td>US$14.45</td></tr>
+<tr><td colspan="4">Claude: data v1 + v2, baselines, real-screen labels</td><td>US$53.45</td></tr>
+</tbody>
+</table>
+<figcaption><b>Table II.</b> Training cost. Six training jobs ran in parallel; wall-clock time for the sweep was about one hour.</figcaption>
+</figure>
+
+<h2>VI. Evaluation</h2>
 <h3>A. Setup</h3>
-<p class="noindent">We sample 300 Tier-1 and 300 Tier-2 held-out commands. Each is evaluated (a) as clean text, (b) as
-<i>noisy speech</i>, i.e., spoken by one of the four held-out voices with noise and transcribed by Moonshine, and (c) for
-Tier-1, as noisy speech with a random Tier-2 evaluation screen in front (<i>window open</i>). The router sees Element-RAG's
-top 15 computed from the input text, so retrieval misses count as errors. Snapping uses an index of the slot vocabularies
-the commands were generated from. We report <i>tool</i> accuracy (the sequence of function names is right), <i>args</i>
-accuracy (share of calls with the right arguments, among examples whose tools are right) and <i>exact</i> accuracy (every
-tool and argument right, in order). A file path that adds only an extension to the gold name counts as right. Latency is the
-single-request router time on the laptop GPU.</p>
+<p class="noindent">The main test set is the v1 sample of 300 Tier-1 and 300 Tier-2 held-out commands minus the 14 relabelled
+rows (594). Each is evaluated as clean text, as <i>noisy speech</i> (held-out Kokoro voices with noise, transcribed by
+Moonshine-small, as in v1) and, for Tier-1, with an unrelated screen in front (<i>window open</i>). <i>New tools</i> are 967
+commands from held-out templates of the seven new tools, also tested with a window in front, and <i>real screens</i> are the
+446 real-screen commands. The router sees Element-RAG's top 15 computed from its input text, so retrieval misses count as errors.
+We report <i>exact</i> accuracy: every call's tool and arguments right, in order, after entity snapping (the runtime
+configuration). Intervals are 95% percentile bootstraps over examples (1,000 resamples). Claude Opus 5.5 is evaluated zero-shot
+with native tool use, the same prompt content, all 36 schemas and the labelling rules used to write the data.</p>
 
 <figure class="wide">
 <table>
 <thead>
-<tr><th rowspan="2">Router</th><th colspan="3">Clean text (%)</th><th colspan="3">Noisy speech (%)</th><th colspan="3">Noisy exact by condition (%)</th><th colspan="2">Latency (ms)</th></tr>
-<tr><th>tool</th><th>args</th><th>exact</th><th>tool</th><th>args</th><th>exact</th><th>Tier-1</th><th>Tier-2</th><th>Tier-1, window open</th><th>p50</th><th>p90</th></tr>
+<tr><th>Router</th><th>Clean text</th><th>Noisy speech (Moonshine)</th><th>Spoken, Whisper + hints</th><th>Window open</th><th>New tools</th><th>New tools + window</th><th>Real screens</th></tr>
 </thead>
 <tbody>
-<tr><td>FunctionGemma-270M base (tools in prompt)</td><td>4.8</td><td>67.2</td><td>3.2</td><td>4.3</td><td>59.6</td><td>2.3</td><td>3.3</td><td>1.3</td><td>0.7</td><td>3816</td><td>4746</td></tr>
-<tr><td>+ LoRA on clean text</td><td>88.0</td><td>84.4</td><td>73.5</td><td>77.0</td><td>71.8</td><td>52.7</td><td>54.3</td><td>51.0</td><td>5.7</td><td>575</td><td>986</td></tr>
-<tr><td>+ LoRA on noisy ASR text</td><td>88.7</td><td>84.3</td><td>73.8</td><td>78.8</td><td>73.3</td><td>55.2</td><td>58.0</td><td>52.3</td><td>7.7</td><td>556</td><td>902</td></tr>
-<tr><td>+ noisy LoRA + entity snapping</td><td>88.7</td><td>84.5</td><td>74.0</td><td>78.8</td><td>73.9</td><td>55.7</td><td>59.0</td><td>52.3</td><td>7.7</td><td>556</td><td>902</td></tr>
-<tr><td>+ noisy LoRA, Tier-1 trained with unrelated screens (ctx)</td><td>89.5</td><td>84.2</td><td>74.7</td><td>77.2</td><td>75.4</td><td>55.8</td><td>59.0</td><td>52.7</td><td>53.0</td><td>568</td><td>950</td></tr>
-<tr class="best"><td>+ ctx + entity snapping (runtime configuration)</td><td>89.5</td><td>84.2</td><td>74.7</td><td>77.2</td><td>76.1</td><td>56.5</td><td>60.3</td><td>52.7</td><td>54.3</td><td>568</td><td>950</td></tr>
+<tr><td>v1: FunctionGemma-270M, v1 data (29 functions)</td><td>74.7</td><td>56.5</td><td>&ndash;</td><td>54.3</td><td>&ndash;</td><td>&ndash;</td><td>&ndash;</td></tr>
+<tr class="sep"><td>FunctionGemma-270M + LoRA, v2 data</td><td>80.6 <span class="note">(77.4&ndash;83.7)</span></td><td>62.3</td><td>74.2</td><td>61.9</td><td>86.6</td><td>84.7</td><td>61.2</td></tr>
+<tr><td>Qwen3-0.6B + LoRA</td><td>87.7 <span class="note">(85.0&ndash;90.1)</span></td><td>68.9</td><td>81.6</td><td>68.4</td><td>91.6</td><td>90.1</td><td>78.5</td></tr>
+<tr><td>Qwen3-1.7B + LoRA</td><td>89.1 <span class="note">(86.5&ndash;91.6)</span></td><td>69.4</td><td>84.3</td><td>70.7</td><td>92.8</td><td>91.3</td><td>81.8</td></tr>
+<tr class="best"><td>Qwen3-4B + LoRA</td><td>90.6 <span class="note">(88.2&ndash;92.8)</span></td><td>74.7</td><td>85.9</td><td>74.1</td><td>94.2</td><td>92.9</td><td>83.6</td></tr>
+<tr class="sep"><td>Claude Opus 5.5, zero-shot</td><td>84.3</td><td>71.4</td><td>&ndash;</td><td>66.3</td><td>85.7</td><td>&ndash;</td><td>84.1</td></tr>
 </tbody>
 </table>
-<figcaption><b>Table I.</b> Ablation on 300 Tier-1 + 300 Tier-2 held-out commands. Noisy speech: four held-out Kokoro voices,
-speed 0.85&ndash;1.15, white/brown noise at clean/20/10&nbsp;dB SNR, transcribed by Moonshine. &ldquo;Window open&rdquo;: the Tier-1
-commands with an unrelated screen in front, as at runtime. Snapping is post-processing, so its rows share the latency of the
-row above. Hardware: RTX 3050 Laptop, 4&nbsp;GB.</figcaption>
+<figcaption><b>Table III.</b> Exact accuracy (%) after entity snapping. Clean text, noisy speech and spoken with Whisper are the same
+594 held-out commands; window open is the 294 Tier-1 commands with an unrelated screen in front; new tools are 967 commands; real
+screens are 446 commands on 22 real Windows screens. Brackets: 95% bootstrap interval. The v1 row is from our earlier paper and
+uses the 600-command set before the 14 relabelled rows were removed.</figcaption>
 </figure>
 
-<h3>B. Fine-tuning is necessary</h3>
-<p class="noindent">The base model with all schemas in its prompt gets the tool sequence right for only 4.3% of noisy commands
-and is fully right for 2.3% (Table&nbsp;I). Its argument accuracy when the tools are right (59.6%) shows that its failures
-are mostly in choosing and formatting calls, not in reading values. LoRA on clean text raises exact accuracy to 52.7% and tool
-accuracy to 77.0%, and removing the schemas from the prompt cuts median latency from 3.8&nbsp;s to 0.58&nbsp;s.</p>
-<h3>C. Speech robustness</h3>
-<p class="noindent">Clean text and noisy speech differ by 18&ndash;21 exact points for every fine-tuned row, so speech is the
-largest remaining source of error. Training on recogniser output raises noisy exact accuracy by 2.5 points (52.7 &rarr; 55.2)
-and argument accuracy by 1.5 points, without hurting clean text, which is consistent with speech mainly corrupting argument
-values. Snapping adds a further 0.5&ndash;0.7 points on this benchmark. The gain is small here because the evaluation vocabulary is
-the same generic vocabulary the router was trained on; snapping matters most for names the router has never seen, which
-the benchmark does not contain (Section&nbsp;V-F).</p>
-<h3>D. Context robustness</h3>
-<p class="noindent">The largest single effect is in the window-open condition. Routers trained only on Tier-1 examples
-without a screen fail when a window is present (5.7&ndash;7.7% exact): shown buttons and fields, they click one of them or
-answer that the screen has no matching control. Adding unrelated screens to half of the Tier-1 training examples raises this to
-53.0%, and to 54.3% with snapping, close to the 60.3% achieved with no distraction, at no cost on the other columns
-(Fig.&nbsp;2). Since some window is always focused at runtime, this column is the realistic one for system commands.</p>
+<h3>B. Data and model size</h3>
+<p class="noindent">Holding the model fixed, version 2's data alone raises FunctionGemma-270M from 74.7% to 80.6% on clean text
+and from 54.3% to 61.9% with a window open (Table&nbsp;III). Holding the data fixed, accuracy then rises with every step in model
+size on every test set (Fig.&nbsp;2). The largest step is from 0.27B to 0.6B: +7.1 points on clean text and +17.3 points on real
+screens, where FunctionGemma loses most, suggesting that grounding commands in long, unfamiliar element lists needs capacity that
+the smallest model lacks. From 0.6B to 4B, clean-text accuracy gains a further 2.9 points but noisy speech gains 5.8 and the
+window-open condition 5.7: larger models are mainly more robust, not just more accurate. Intervals of neighbouring models overlap
+on clean text, so the 0.6B&ndash;1.7B difference there is within noise; the 0.27B&ndash;0.6B and 0.6B&ndash;4B differences are not.</p>
 
 <figure>
-<svg viewBox="0 0 330 178" width="100%" role="img" aria-label="Exact accuracy bar chart">
-  <g font-size="9">
-    <line x1="34" y1="146" x2="326" y2="146" stroke="#000" stroke-width=".8"/>
-    <line x1="34" y1="16" x2="34" y2="146" stroke="#000" stroke-width=".8"/>
-    <g fill="#555" text-anchor="end">
-      <text x="30" y="149">0</text><text x="30" y="117">20</text><text x="30" y="85">40</text><text x="30" y="53">60</text><text x="30" y="21">80</text>
-    </g>
-    <g stroke="#ddd" stroke-width=".5"><line x1="34" y1="114" x2="326" y2="114"/><line x1="34" y1="82" x2="326" y2="82"/><line x1="34" y1="50" x2="326" y2="50"/><line x1="34" y1="18" x2="326" y2="18"/></g>
-    <!-- scale: 1.6 px per % ; baseline y=146 -->
-    <!-- groups: base, clean, noisy, snap, ctx, ctx+snap ; bars: noisy exact (dark), window open (light) -->
-    <g>
-      <rect x="42" y="142.3" width="18" height="3.7" fill="#1f4e8c"/><rect x="61" y="144.9" width="18" height="1.1" fill="#d08a2c"/>
-      <rect x="90" y="61.7" width="18" height="84.3" fill="#1f4e8c"/><rect x="109" y="136.9" width="18" height="9.1" fill="#d08a2c"/>
-      <rect x="138" y="57.7" width="18" height="88.3" fill="#1f4e8c"/><rect x="157" y="133.7" width="18" height="12.3" fill="#d08a2c"/>
-      <rect x="186" y="56.9" width="18" height="89.1" fill="#1f4e8c"/><rect x="205" y="133.7" width="18" height="12.3" fill="#d08a2c"/>
-      <rect x="234" y="56.7" width="18" height="89.3" fill="#1f4e8c"/><rect x="253" y="61.2" width="18" height="84.8" fill="#d08a2c"/>
-      <rect x="282" y="55.6" width="18" height="90.4" fill="#1f4e8c"/><rect x="301" y="59.1" width="18" height="86.9" fill="#d08a2c"/>
-    </g>
-    <g text-anchor="middle" font-size="8.2">
-      <text x="51" y="139">2.3</text><text x="70" y="141">0.7</text>
-      <text x="99" y="58">52.7</text><text x="118" y="133">5.7</text>
-      <text x="147" y="54">55.2</text><text x="166" y="130">7.7</text>
-      <text x="195" y="53">55.7</text><text x="214" y="130">7.7</text>
-      <text x="243" y="53">55.8</text><text x="262" y="57">53.0</text>
-      <text x="291" y="52">56.5</text><text x="310" y="55">54.3</text>
-    </g>
-    <g text-anchor="middle" fill="#222">
-      <text x="61" y="158">base</text><text x="109" y="158">clean</text><text x="157" y="158">noisy</text>
-      <text x="205" y="158">+snap</text><text x="253" y="158">ctx</text><text x="301" y="158">ctx+snap</text>
-    </g>
-    <rect x="70" y="166" width="8" height="8" fill="#1f4e8c"/><text x="81" y="173">all noisy commands</text>
-    <rect x="178" y="166" width="8" height="8" fill="#d08a2c"/><text x="189" y="173">Tier-1, window open</text>
-    <text x="6" y="80" transform="rotate(-90 6 80)" text-anchor="middle" fill="#333">exact (%)</text>
+<svg viewBox="0 0 340 205" width="100%" role="img" aria-label="Accuracy versus model size">
+  <g font-size="8.5">
+    <line x1="40" y1="170" x2="318" y2="170" stroke="#000" stroke-width=".8"/>
+    <line x1="40" y1="10" x2="40" y2="170" stroke="#000" stroke-width=".8"/>
+    <g stroke="#e3e3e3" stroke-width=".5"><line x1="40" y1="130" x2="318" y2="130"/><line x1="40" y1="90" x2="318" y2="90"/><line x1="40" y1="50" x2="318" y2="50"/><line x1="40" y1="10" x2="318" y2="10"/></g>
+    <g fill="#555" text-anchor="end"><text x="36" y="173">55</text><text x="36" y="133">65</text><text x="36" y="93">75</text><text x="36" y="53">85</text><text x="36" y="13">95</text></g>
+    <g fill="#333" text-anchor="middle"><text x="40" y="182">0.27B</text><text x="120" y="182">0.6B</text><text x="224" y="182">1.7B</text><text x="310" y="182">4B</text></g>
+    <text x="180" y="193" text-anchor="middle" fill="#333">parameters (log scale)</text>
+    <text x="9" y="90" transform="rotate(-90 9 90)" text-anchor="middle" fill="#333">exact (%)</text>
+    <polyline points="40,67.6 120,39.2 224,33.6 310,27.6" fill="none" stroke="#1f4e8c" stroke-width="1.6"/>
+    <polyline points="40,92.2 120,62.6 224,51.8 310,46.4" fill="none" stroke="#2c7a3f" stroke-width="1.6"/>
+    <polyline points="40,145.2 120,76 224,62.8 310,55.6" fill="none" stroke="#d08a2c" stroke-width="1.6"/>
+    <polyline points="40,140.8 120,114.4 224,112.4 310,91.2" fill="none" stroke="#8c1f1f" stroke-width="1.6"/>
+    <g fill="#1f4e8c"><circle cx="40" cy="67.6" r="2.2"/><circle cx="120" cy="39.2" r="2.2"/><circle cx="224" cy="33.6" r="2.2"/><circle cx="310" cy="27.6" r="2.2"/></g>
+    <g fill="#2c7a3f"><circle cx="40" cy="92.2" r="2.2"/><circle cx="120" cy="62.6" r="2.2"/><circle cx="224" cy="51.8" r="2.2"/><circle cx="310" cy="46.4" r="2.2"/></g>
+    <g fill="#d08a2c"><circle cx="40" cy="145.2" r="2.2"/><circle cx="120" cy="76" r="2.2"/><circle cx="224" cy="62.8" r="2.2"/><circle cx="310" cy="55.6" r="2.2"/></g>
+    <g fill="#8c1f1f"><circle cx="40" cy="140.8" r="2.2"/><circle cx="120" cy="114.4" r="2.2"/><circle cx="224" cy="112.4" r="2.2"/><circle cx="310" cy="91.2" r="2.2"/></g>
+    <g stroke-dasharray="3,2" stroke-width="1"><line x1="300" y1="52.8" x2="324" y2="52.8" stroke="#1f4e8c"/><line x1="300" y1="53.6" x2="324" y2="53.6" stroke="#d08a2c"/><line x1="300" y1="104.4" x2="324" y2="104.4" stroke="#8c1f1f"/></g>
+    <text x="326" y="56" fill="#333" font-size="7.5">C</text><text x="326" y="107" fill="#333" font-size="7.5">C</text>
+    <g font-size="7.8"><rect x="48" y="197" width="7" height="7" fill="#1f4e8c"/><text x="58" y="203">clean text</text>
+    <rect x="104" y="197" width="7" height="7" fill="#2c7a3f"/><text x="114" y="203">spoken, Whisper+hints</text>
+    <rect x="200" y="197" width="7" height="7" fill="#d08a2c"/><text x="210" y="203">real screens</text>
+    <rect x="262" y="197" width="7" height="7" fill="#8c1f1f"/><text x="272" y="203">noisy (Moonshine)</text></g>
   </g>
 </svg>
-<figcaption><b>Fig. 2.</b> Exact accuracy on noisy speech for each router (Table&nbsp;I). Training system commands with an unrelated
-screen in context (ctx) closes most of the gap between the window-open condition and the full benchmark.</figcaption>
+<figcaption><b>Fig. 2.</b> Exact accuracy against base-model size (Table&nbsp;III). Dashed ticks marked C are zero-shot Claude Opus
+5.5 on clean text, real screens and Moonshine transcripts.</figcaption>
 </figure>
 
-<h3>E. Latency</h3>
-<p class="noindent">The fine-tuned router has a median of 556&ndash;575&nbsp;ms and a 90th percentile under 1&nbsp;s on the RTX 3050
-(Table&nbsp;I), 6.7 times faster than the base model with schemas in its prompt. Every stage's time (recognition, snapshot,
-router, snapping, execution) is shown in Vox's on-screen overlay. We did not run a systematic end-to-end latency study; in one
-logged live run, processing a spoken command took 2.9&nbsp;s in total, so recognition, the accessibility snapshot and execution
-together cost more than the router and are the next target for optimisation.</p>
+<h3>C. Comparison with a frontier model</h3>
+<p class="noindent">Zero-shot Claude Opus 5.5 reaches 84.3% on clean text, which fine-tuned Qwen3-0.6B already exceeds (87.7%),
+and 66.3% with a window open, below every Qwen3 router. Its errors are mostly convention mismatches the adapters learned from the
+data: shortening or expanding names, adding optional arguments, and treating a folder as an app. Claude stays ahead of the
+0.6B&ndash;1.7B routers on noisy Moonshine transcripts (71.4%), where world knowledge helps to undo recognition errors, and
+matches the 4B router on real screens (84.1% vs. 83.6%), a set whose labels it wrote. A specialised model a hundred times smaller
+than a frontier model is therefore at least as accurate on this task, but not uniformly better.</p>
 
-<h3>F. Live behaviour and failure analysis</h3>
-<p class="noindent">The benchmark uses generic names, so we also used Vox on the author's laptop. Table&nbsp;II lists errors
-seen in live use that the benchmark could not show, with their causes and fixes. To estimate how reliable demonstration commands are,
-we ran 26 everyday commands through the full pipeline without executing them: typed with no window, typed with a Windows
-Settings page and with a Notepad window in front, and spoken by two Kokoro voices with the Settings page in front. With no
-window, all 26 were right. With Settings in front, 17 of 26 typed and 29 of 52 spoken commands were right; with Notepad in
-front, 21 of 26. The failures were mostly of one kind: the router acted on a control on the screen instead of the system
-(&ldquo;set the volume to thirty&rdquo; selected the 30% option of the Settings volume slider; &ldquo;turn on dark
-mode&rdquo; answered that the screen had no dark-mode control). Some of these choices are defensible, but they show that the
-remaining weakness is deciding <i>when</i> on-screen context is relevant. The rest were recogniser errors on rare words
-(&ldquo;zappush&rdquo; heard as &ldquo;zapush&rdquo;, &ldquo;resume&rdquo; heard as &ldquo;Reza&rdquo;). Chained commands
-such as &ldquo;volume thirty, dark mode on, and start a twenty-five minute focus timer&rdquo; were right in all five
-conditions.</p>
+<h3>D. Speech: the recogniser matters most</h3>
+<p class="noindent">We synthesised the 594 test commands once and transcribed the same audio with four recognisers
+(Table&nbsp;IV). Whisper large-v3-turbo with name hints has half the word error of Moonshine-small (14.6% vs. 29.6%). For every
+router, the change of recogniser is worth more than any change of model: FunctionGemma-270M gains 11.9 points and Qwen3-4B 11.2
+points, and the gap between clean text and speech shrinks from 16&ndash;20 points with Moonshine to 4.7&ndash;6.4 points with
+Whisper. Hints lower word error by 4.2 points but barely change router accuracy (&minus;0.9 to +0.2), because the names in
+this benchmark are common words that Whisper already spells right; their value is for unusual names such as the domain in
+Section&nbsp;III-D. Whisper-small is within 1&ndash;2 points of turbo at a third of the latency and is the better choice for a
+laptop without much GPU memory.</p>
 
 <figure>
 <table>
-<thead><tr><th>Said</th><th>Wrong result</th><th>Cause and fix</th></tr></thead>
+<thead><tr><th>Recogniser</th><th>WER</th><th>Names kept</th><th>ms</th><th>0.27B</th><th>0.6B</th><th>1.7B</th><th>4B</th></tr></thead>
 <tbody>
-<tr><td>&ldquo;Open my cloud assignments folder&rdquo;</td><td>an older <span class="mono">sem6\assignments</span></td><td>folder was 5 levels deep, index stopped at 4; index to depth 5 and score utterance spans</td></tr>
-<tr><td>&ldquo;Delete notes dot text&rdquo;</td><td>NOTES.md</td><td>extension ignored in matching; a spoken extension is now binding</td></tr>
-<tr><td>&ldquo;Open zappush dot com&rdquo;</td><td>zap.com</td><td>router rewrote an unseen domain; a domain the user said now wins</td></tr>
-<tr><td>&ldquo;Open recycle&rdquo;</td><td>a folder named SQL</td><td>Metaphone codes RSKL and SKL matched; phonetic match needs 4+ sounds</td></tr>
+<tr><td>Moonshine-small</td><td>29.6</td><td>67.5</td><td>296</td><td>62.3</td><td>68.4</td><td>70.4</td><td>74.6</td></tr>
+<tr><td>Whisper-small.en</td><td>20.1</td><td>77.8</td><td>358</td><td>73.7</td><td>80.1</td><td>83.8</td><td>84.8</td></tr>
+<tr><td>Whisper-large-v3-turbo</td><td>18.8</td><td>80.4</td><td>1115</td><td>74.9</td><td>82.5</td><td>84.5</td><td>85.7</td></tr>
+<tr class="best"><td>&nbsp;&nbsp;+ name hints</td><td>14.6</td><td>79.9</td><td>1184</td><td>74.2</td><td>81.6</td><td>84.3</td><td>85.9</td></tr>
 </tbody>
 </table>
-<figcaption><b>Table II.</b> Errors observed in live use on the author's laptop, all in the naming of real entities, and how
-they were fixed in the snapper without retraining the router. None of them can occur in the benchmark, whose names come from
-the training vocabulary.</figcaption>
+<figcaption><b>Table IV.</b> Recognisers on the same 594 noisy commands (held-out voices, 0/20/10&nbsp;dB SNR). WER (%) over all
+words; names kept (%): Tier-1 app, file, folder, URL and query arguments found verbatim in the transcript; ms: median recognition
+time on the RTX 3050 laptop GPU; last four columns: exact accuracy (%) of each router on that recogniser's transcripts.</figcaption>
 </figure>
 
-<h2>VI. Discussion and Limitations</h2>
-<p class="noindent"><b>Accuracy.</b> 56.5% exact on noisy speech means that roughly one spoken command in two needs a retry
-or correction. The fine-tuned router is right about the tool sequence in 77% of cases, so most errors are in arguments; this
-is where better recognition of rare words, or a confirmation step for low-confidence arguments, would help most.</p>
-<p><b>Evaluation realism.</b> All speech in the benchmark is synthetic and Tier-2 screens are synthesised from descriptions.
-We did not record a set of real human speakers or real application trees, and the benchmark's names come from the training
-vocabulary. The live tests in Section&nbsp;V-F are small and from one machine.</p>
-<p><b>Context sensitivity.</b> Training with unrelated screens fixes most context errors on the benchmark, but on screens
-with matching controls (a volume slider in Settings) the router still prefers the on-screen control. A small classifier
-deciding between tiers, or showing the router fewer elements when retrieval scores are low, are natural next steps; a simple
-retrieval-score threshold did not separate the two cases in our measurements.</p>
-<p><b>Scope.</b> Vox handles one command at a time without conversation history, supports only Windows, depends on
-applications exposing a good accessibility tree, and covers a fixed set of 29 functions.</p>
+<h3>E. Robustness to the window in front</h3>
+<p class="noindent">With an unrelated screen in front, system commands lose 15&ndash;18 points against clean text for every model
+(Table&nbsp;III); the error analysis (Table&nbsp;VI) shows that the extra errors are wrong tools and wrong argument values, i.e.
+the router acting on a visible control instead of the system, as observed live in v1. On the new tools the window costs only
+1.3&ndash;1.9 points, because those requests (&ldquo;what's 15 percent of 2400&rdquo;) rarely resemble anything on screen.</p>
 
-<h2>VII. Conclusion</h2>
-<p class="noindent">Vox shows that a 270M-parameter model can drive a Windows laptop by voice, fully offline, when it is
-adapted to the real conditions of use: recognised rather than typed text, a focused window always in context, and names that
-exist only on the user's machine. Fine-tuning turned a base model that is almost never right (2.3%) into one that is fully right
-on 56.5% of noisy spoken commands at 0.57&nbsp;s median latency; training with unrelated screens raised accuracy when a window
-is open from 7.7% to 54.3%; and the accessibility tree let the same model act on on-screen controls without a vision model.
-The whole training set cost under US$40 to generate, and the system fits on a 4&nbsp;GB laptop GPU.</p>
+<h3>F. Stability across seeds</h3>
+<p class="noindent">Three seeds of Qwen3-1.7B (Table&nbsp;V) vary by at most 1.1 points (standard deviation), smaller than the
+gaps between model sizes except 0.6B vs. 1.7B on clean text, which agrees with the overlapping intervals in Table&nbsp;III.</p>
+
+<figure>
+<table>
+<thead><tr><th>Set</th><th>Seeds 0 / 1 / 2</th><th>Mean &plusmn; sd</th></tr></thead>
+<tbody>
+<tr><td>Clean text</td><td>89.1 / 87.5 / 88.6</td><td>88.4 &plusmn; 0.8</td></tr>
+<tr><td>Noisy speech</td><td>69.4 / 68.9 / 70.9</td><td>69.7 &plusmn; 1.1</td></tr>
+<tr><td>Window open</td><td>70.7 / 70.1 / 69.7</td><td>70.2 &plusmn; 0.5</td></tr>
+<tr><td>New tools</td><td>92.8 / 91.6 / 91.9</td><td>92.1 &plusmn; 0.6</td></tr>
+<tr><td>New tools + window</td><td>91.3 / 90.4 / 90.7</td><td>90.8 &plusmn; 0.5</td></tr>
+<tr><td>Real screens</td><td>81.8 / 81.4 / 82.7</td><td>82.0 &plusmn; 0.7</td></tr>
+</tbody>
+</table>
+<figcaption><b>Table V.</b> Exact accuracy (%) of Qwen3-1.7B for three training seeds (data order and initialisation).</figcaption>
+</figure>
+
+<h3>G. Error analysis</h3>
+<p class="noindent">Table&nbsp;VI classifies every error of the best router. On clean text the main error is choosing the wrong
+element among the 15 shown (4.7% of commands), mostly for ordinals and relative references (&ldquo;the second most read
+article&rdquo;, &ldquo;the last song in the queue&rdquo;); <code>read_element</code> is the weakest tool (51.9%). On speech the
+errors shift to wrong argument values and wrong tools, i.e. recognition errors that change the meaning. On real screens, wrong
+elements dominate (8.1%), consistent with real trees being longer and noisier than synthesised ones. Unparseable output is
+almost absent (&le;0.2%). Commands with two calls are easier than single calls (94.7% vs. 89.5% for 4B on clean text) because
+chained commands are explicit; three-call commands are rare in the test set (7) and all models get 5 of 7.</p>
+
+<figure>
+<table>
+<thead><tr><th>Error type</th><th>Clean</th><th>Noisy</th><th>Window</th><th>New</th><th>Real</th></tr></thead>
+<tbody>
+<tr><td>Wrong element</td><td>4.7</td><td>5.4</td><td>0.0</td><td>0.0</td><td>8.1</td></tr>
+<tr><td>Wrong argument value</td><td>1.2</td><td>6.7</td><td>9.2</td><td>1.4</td><td>0.2</td></tr>
+<tr><td>Wrong tool</td><td>1.7</td><td>7.2</td><td>9.5</td><td>1.8</td><td>3.8</td></tr>
+<tr><td>Missing or extra call</td><td>0.8</td><td>2.9</td><td>4.1</td><td>0.5</td><td>0.7</td></tr>
+<tr><td>Extra/missing optional argument</td><td>0.2</td><td>1.0</td><td>1.7</td><td>0.4</td><td>1.1</td></tr>
+<tr><td>Refused a supported request</td><td>0.7</td><td>1.0</td><td>1.0</td><td>1.0</td><td>1.8</td></tr>
+<tr><td>Acted on an unsupported request</td><td>0.2</td><td>1.5</td><td>1.0</td><td>0.5</td><td>0.4</td></tr>
+<tr><td>Unparseable output</td><td>0.0</td><td>0.2</td><td>0.0</td><td>0.1</td><td>0.2</td></tr>
+<tr class="sep"><td>Exact (correct)</td><td>90.6</td><td>74.7</td><td>74.1</td><td>94.2</td><td>83.6</td></tr>
+</tbody>
+</table>
+<figcaption><b>Table VI.</b> Error types of Qwen3-4B, as % of all commands in each set (before snapping). Noisy: Moonshine
+transcripts; Window: Tier-1 commands with an unrelated screen; New: new tools without a window; Real: real screens.</figcaption>
+</figure>
+
+<figure>
+<table>
+<thead><tr><th>Tool (first gold call)</th><th>n</th><th>Exact</th><th>Tool</th><th>n</th><th>Exact</th></tr></thead>
+<tbody>
+<tr><td>copy_text</td><td>188</td><td>98.9</td><td>open_settings</td><td>81</td><td>86.4</td></tr>
+<tr><td>create_folder</td><td>145</td><td>97.9</td><td>click</td><td>184</td><td>86.4</td></tr>
+<tr><td>read_clipboard</td><td>91</td><td>96.7</td><td>compose_email</td><td>138</td><td>86.2</td></tr>
+<tr><td>unsupported</td><td>172</td><td>96.5</td><td>web_search</td><td>18</td><td>83.3</td></tr>
+<tr><td>calculate</td><td>88</td><td>95.5</td><td>read_element</td><td>27</td><td>51.9</td></tr>
+<tr><td>system_info</td><td>109</td><td>93.6</td><td>Real: Settings (19 pages)</td><td>385</td><td>84.4</td></tr>
+<tr><td>open_app</td><td>26</td><td>92.3</td><td>Real: Paint / Calc. / Notepad</td><td>20 / 20 / 21</td><td>90.0 / 75.0 / 71.4</td></tr>
+</tbody>
+</table>
+<figcaption><b>Table VII.</b> Qwen3-4B exact accuracy (%) by tool on clean and new-tool commands, and by application on real
+screens. <code>compose_email</code> errors are mostly optional fields (subject, body) added or omitted.</figcaption>
+</figure>
+
+<h3>H. Latency and deployment</h3>
+<p class="noindent" id="latency">Router latency was measured with plain Hugging Face generation on one H100: median (90th percentile) 368 (1,038) ms for FunctionGemma-270M, 614 (1,316) ms for Qwen3-0.6B, 986 (2,011) ms for Qwen3-1.7B and 730 (1,552) ms for Qwen3-4B. At batch size 1 on an H100, generation time is dominated by per-token overhead rather than model size, so these figures order the models only roughly (the 4B router measured faster than the 1.7B one). On the 4&nbsp;GB RTX 3050 laptop the v1 router measured 0.57&nbsp;s median in our earlier work but 2.3&nbsp;s (90th percentile 4.4&nbsp;s, 0.57&nbsp;GB peak memory) during this study, with the GPU thermally throttled at 72&nbsp;&deg;C after hours of speech benchmarks, so we do not report laptop numbers for the new routers. Memory decides what can run locally: in bf16, Qwen3-0.6B needs about 1.2&nbsp;GB and fits beside Whisper large-v3-turbo (about 1.6&nbsp;GB), whereas Qwen3-1.7B (3.4&nbsp;GB) does not fit with it on a 4&nbsp;GB GPU. The deployed configuration is therefore Qwen3-0.6B with Whisper large-v3-turbo and hints (81.6% exact on noisy spoken commands), with Whisper-small as a lighter fallback; the 1.7B and 4B routers suit machines with 8&nbsp;GB or more of GPU memory.</p>
+
+<h2>VII. Discussion and Limitations</h2>
+<p class="noindent"><b>What changed the numbers.</b> In order of effect on spoken use: the recogniser (+11 to +12 points),
+the base model (+12 points from 0.27B to 4B with Whisper) and the training data (+6 to +8 points at fixed size). Entity
+snapping adds 0.9&ndash;1.7 points on the benchmark, whose names come from the training vocabulary; its larger value is for
+names on a real machine, as shown by the live failures in v1.</p>
+<p><b>Evaluation realism.</b> Speech in the benchmark is synthetic, so the absolute speech numbers are likely optimistic for
+real speakers and accents; we did not record human speakers. Tier-2 training screens are synthesised; the real-screen set covers
+22 screens from one laptop, and its labels were written by Claude without human review. The window-open and three-call results
+rest on 294 and 7 commands respectively.</p>
+<p><b>Scope.</b> Vox handles one command at a time without conversation history or verification of the result, supports only
+Windows, and depends on applications exposing a usable accessibility tree. Multi-step tasks would need an agent loop that
+observes the screen after each action, which we leave to future work.</p>
+
+<h2>VIII. Conclusion</h2>
+<p class="noindent">With an 80k-example LLM-generated dataset, LoRA adapters trained on serverless GPUs for US$14.45, and a
+stronger recogniser, Vox moves from getting one spoken command in two fully right to more than five in six: Qwen3-4B is exactly
+right on 90.6% of clean commands, 85.9% of noisy spoken commands and 83.6% of commands on real Windows screens, across 36
+functions. A 0.6B router already exceeds zero-shot Claude Opus 5.5 on clean text, and the controlled scaling study shows that
+extra parameters buy mostly robustness to speech, distracting windows and real screens. The remaining errors are concentrated
+in choosing among similar on-screen elements and in speech that changes the meaning of a command.</p>
 
 <div class="refs">
 <h2>References</h2>
@@ -375,10 +452,14 @@ The whole training set cost under US$40 to generate, and the system fits on a 4&
 <li>P. Lewis <i>et al.</i>, &ldquo;Retrieval-augmented generation for knowledge-intensive NLP tasks,&rdquo; <i>NeurIPS</i>, 2020.</li>
 <li>A. Radford <i>et al.</i>, &ldquo;Robust speech recognition via large-scale weak supervision,&rdquo; arXiv:2212.04356, 2022.</li>
 <li>Microsoft, &ldquo;Use Voice Access to control your PC and author text with your voice,&rdquo; Windows support documentation.</li>
-<li>&ldquo;VoiceAgentBench: Are voice assistants ready for agentic tasks?&rdquo; 2025.</li>
+<li>&ldquo;VoiceAgentBench: Are voice assistants ready for agentic tasks?&rdquo; arXiv:2510.07978, 2025.</li>
 <li>&ldquo;From text to voice: Evaluating spoken tool calling,&rdquo; arXiv:2605.15104, 2026.</li>
 <li>&ldquo;Small models, big tasks: An exploratory empirical study on small language models for function calling,&rdquo; arXiv:2504.19277, 2025.</li>
 <li>L. Philips, &ldquo;Hanging on the Metaphone,&rdquo; <i>Computer Language</i>, vol. 7, no. 12, 1990.</li>
+<li>R. Bonatti <i>et al.</i>, &ldquo;Windows Agent Arena: Evaluating multi-modal OS agents at scale,&rdquo; arXiv:2409.08264, 2024.</li>
+<li>S. G. Patil <i>et al.</i>, &ldquo;The Berkeley Function Calling Leaderboard (BFCL): From tool use to agentic evaluation of large language models,&rdquo; <i>ICML</i>, 2025.</li>
+<li>Qwen Team, &ldquo;Qwen3 technical report,&rdquo; arXiv:2505.09388, 2025.</li>
+<li>&ldquo;Open ASR Leaderboard: Towards reproducible and transparent multilingual and long-form speech recognition evaluation,&rdquo; arXiv:2510.06961, 2025.</li>
 </ol>
 </div>
 
