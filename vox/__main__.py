@@ -1,4 +1,4 @@
-"""python -m vox [--dry-run] [--adapter models/router-ctx] [--text]
+"""python -m vox [--dry-run] [--adapter models/router-ctx] [--text [COMMAND]]
 
 Hold Ctrl+Space, speak, release. --text reads typed commands instead of the mic.
 """
@@ -16,9 +16,13 @@ def main() -> None:
     ap.add_argument("--dry-run", action="store_true", help="show calls, never touch the system")
     ap.add_argument("--adapter", type=Path, default=config.MODELS_DIR / "router-ctx")
     ap.add_argument("--no-snap", action="store_true")
-    ap.add_argument("--text", action="store_true", help="type commands instead of speaking")
+    ap.add_argument("--text", nargs="?", const="", default=None, metavar="COMMAND",
+                    help='type commands instead of speaking; with a COMMAND, run just that one and exit')
     ap.add_argument("--no-overlay", action="store_true")
     args = ap.parse_args()
+    once = args.text or None  # a command given on the command line
+    if once:
+        args.no_overlay = True
 
     from vox.audio.asr import ASR
     from vox.audio.tts import TTS
@@ -32,7 +36,7 @@ def main() -> None:
         print("[vox] no adapter found, using the base router (slower, less accurate)")
     router = Router(adapter=adapter)
     tts = TTS()
-    asr = None if args.text else ASR()
+    asr = None if args.text is not None else ASR()
     index = EntityIndex.build()
     print(f"[vox] indexed {len(index.apps)} apps, {len(index.files)} files")
 
@@ -49,7 +53,7 @@ def main() -> None:
 
     def confirm(prompt: str) -> bool:
         state(f"Confirm: {prompt}")
-        if args.text:
+        if args.text is not None:
             tts.speak(prompt)
             return is_yes(input(f"{prompt} (yes/no) > "))
         tts.speak(prompt + " Hold the key and say yes or no.")
@@ -75,7 +79,11 @@ def main() -> None:
         _uia = auto.UIAutomationInitializerInThread()  # noqa: F841 (lives as long as the loop)
         while True:
             try:
-                if args.text:
+                if once:
+                    res = pipe.handle_text(once)
+                    print(f"[vox] {res.spoken}  ({res.timings_ms.get('total', 0):.0f} ms)")
+                    break
+                if args.text is not None:
                     text = input("vox> ")
                     state("Thinking...")
                     res = pipe.handle_text(text)
