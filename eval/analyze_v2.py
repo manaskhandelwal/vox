@@ -14,7 +14,8 @@ from pathlib import Path
 from vox.config import ROOT, RUNS_DIR
 
 MODELS = [("fg270-s0", "FunctionGemma-270M", 0.27), ("qwen0.6-s0", "Qwen3-0.6B", 0.6),
-          ("qwen1.7-s0", "Qwen3-1.7B", 1.7), ("qwen4-s0", "Qwen3-4B", 4.0)]
+          ("qwen1.7-s0", "Qwen3-1.7B", 1.7), ("qwen4-s0", "Qwen3-4B", 4.0),
+          ("qwen0.6-s0-v3", "Qwen3-0.6B v3", 0.6), ("qwen4-s0-v3", "Qwen3-4B v3", 4.0)]
 SEEDS = ["qwen1.7-s0", "qwen1.7-s1", "qwen1.7-s2"]
 SETS = ["clean", "noisy", "screen", "new", "new_screen", "real"]
 SET_LABEL = {"clean": "Clean text", "noisy": "Noisy speech", "screen": "Other window open", "new": "New tools",
@@ -141,6 +142,19 @@ def main() -> None:
     for c in cats:
         out["errors"][c] = {s: 100 * counts[s][c] / max(1, sum(counts[s].values())) for s in SETS}
         md.append(f"| {c} | " + " | ".join(f"{out['errors'][c][s]:.1f}" for s in SETS) + " |")
+    # v2 -> v3 error types for the 4B router (what the targeted data fixed)
+    if runs.get("qwen4-s0-v3") and runs.get("qwen4-s0"):
+        md.append("\n## Error types, Qwen3-4B v2 → v3 (share of all examples)\n")
+        md.append("| Error | " + " | ".join(SET_LABEL[s] for s in SETS) + " |")
+        md.append("|---|" + "---|" * len(SETS))
+        out["errors_v2_v3"] = {}
+        cv = {t: {s: collections.Counter(error_type(r) for r in runs[t] if r["set"] == s) for s in SETS}
+              for t in ("qwen4-s0", "qwen4-s0-v3")}
+        for c in cats:
+            pair = {s: [100 * cv[t][s][c] / max(1, sum(cv[t][s].values())) for t in ("qwen4-s0", "qwen4-s0-v3")]
+                    for s in SETS}
+            out["errors_v2_v3"][c] = pair
+            md.append(f"| {c} | " + " | ".join(f"{a:.1f} → {b:.1f}" for a, b in pair.values()) + " |")
     # Per tool (gold first tool), best model, clean + new
     md.append(f"\n## Per-tool exact %, {dict((t, n) for t, n, _ in MODELS)[best]} (clean + new tools, by first gold call)\n")
     md.append("| Tool | n | exact |\n|---|---|---|")
