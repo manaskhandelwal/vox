@@ -215,3 +215,15 @@ def test_url_taken_from_the_utterance_when_router_rewrote_it():
     # router already right, or nothing domain-like said -> unchanged
     assert snap_calls([Call("open_url", {"url": "youtube.com"})], idx, utterance="open youtube")[0].args["url"] == "youtube.com"
     assert snap_calls([Call("open_url", {"url": "github.com"})], idx, utterance="go to github.com")[0].args["url"] == "github.com"
+
+
+def test_hotkey_read_from_key_state_not_a_hook():
+    from vox.audio.asr import hotkey_pressed
+    down = set()
+    state = lambda vk: 0x8000 if vk in down else 0
+    assert not hotkey_pressed("ctrl+space", state)
+    down.add(0x11)
+    assert not hotkey_pressed("ctrl+space", state)
+    down.add(0x20)
+    assert hotkey_pressed("ctrl+space", state)
+    assert hotkey_pressed("Ctrl + Space", state)

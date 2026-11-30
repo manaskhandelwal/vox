@@ -11,6 +11,23 @@ FIX = "Run: python scripts/download_models.py"
 SR = 16000
 
 
+# Virtual-key codes; letters use their uppercase ASCII code.
+VK = {"ctrl": 0x11, "control": 0x11, "shift": 0x10, "alt": 0x12, "space": 0x20, "win": 0x5B,
+      **{chr(c): c - 32 for c in range(ord("a"), ord("z") + 1)}}
+
+
+def _key_state(vk: int) -> int:
+    import ctypes
+    return ctypes.windll.user32.GetAsyncKeyState(vk)
+
+
+def hotkey_pressed(hotkey: str, state=None) -> bool:
+    """True while every key of e.g. "ctrl+space" is held."""
+    state = state or _key_state
+    keys = [k.strip().lower() for k in hotkey.split("+")]
+    return all(state(VK[k]) & 0x8000 for k in keys)
+
+
 def resample(audio: np.ndarray, sr: int, target: int = SR) -> np.ndarray:
     if sr == target:
         return audio.astype(np.float32)
@@ -48,12 +65,13 @@ class ASR:
 
     @staticmethod
     def listen_push_to_talk(hotkey: str = config.HOTKEY, max_s: float = 15.0) -> np.ndarray:
-        """Block until hotkey is pressed, record while held, return 16 kHz mono float32."""
-        import keyboard
-        import sounddevice as sd
+        """Block until hotkey is pressed, record while held, return 16 kHz mono float32.
 
-        keyboard.wait(hotkey)
-        return ASR.record_while(lambda: keyboard.is_pressed(hotkey), max_s)
+        Polls the key state instead of using a low-level keyboard hook: Windows silently
+        removes a hook whose process is busy (model inference), so push-to-talk died after one use."""
+        while not hotkey_pressed(hotkey):
+            time.sleep(0.02)
+        return ASR.record_while(lambda: hotkey_pressed(hotkey), max_s)
 
     @staticmethod
     def record_while(cond, max_s: float = 15.0) -> np.ndarray:
