@@ -55,7 +55,8 @@ then `hf auth login`. Download the speech models:
 ```powershell
 .venv\Scripts\python -m vox --dry-run   # shows the calls, touches nothing
 .venv\Scripts\python -m vox             # live
-.venv\Scripts\python -m vox --text      # type commands instead of speaking
+.venv\Scripts\python -m vox --text      # type commands at a vox> prompt instead of speaking
+.venv\Scripts\python -m vox --text "Open my downloads folder."   # run one command, then exit
 ```
 
 `--adapter models/router-ctx` is the default; without a trained adapter the base model is used.
