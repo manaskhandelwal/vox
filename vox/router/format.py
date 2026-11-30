@@ -6,6 +6,7 @@ Several calls are concatenated; the template then emits <start_function_response
 """
 from __future__ import annotations
 
+import os
 import re
 
 from vox.calls import Call
@@ -28,11 +29,17 @@ SYSTEM = (
 UNSUPPORTED_PARSE = [Call("unsupported", {"reason": "parse"})]
 
 
+# v3: list the retrieved elements in screen (id) order, so "the second one" is countable. v1/v2 adapters were
+# trained on relevance order: evaluate them with VOX_ELEMENT_ORDER=rank.
+ORDER_BY_ID = os.environ.get("VOX_ELEMENT_ORDER", "id") == "id"
+
+
 def user_content(text: str, window: str, elements: list[Element]) -> str:
     lines = [f"Window: {window or 'Desktop'}"]
     if elements:
         lines.append("Elements:")
-        lines.extend(e.line() for e in elements)
+        els = sorted(elements, key=lambda e: e.id) if ORDER_BY_ID else elements
+        lines.extend(e.line() for e in els)
     else:
         lines.append("Elements: none")
     lines.append(f"Command: {text.strip()}")

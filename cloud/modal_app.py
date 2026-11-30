@@ -45,15 +45,15 @@ def _sh(cmd: list[str]) -> None:
 
 @app.function(gpu="H100", timeout=4 * 3600, volumes={f"{SRC}/data": data_vol, "/out": out_vol, "/cache/hf": hf_vol})
 def job(model: str, seed: int = 0, epochs: float = 1.0, lr: float = 2e-4, bs: int = 16, accum: int = 2,
-        probe: int = 0, evaluate: bool = True) -> dict:
+        probe: int = 0, evaluate: bool = True, data: str = "v2_train.jsonl", suffix: str = "") -> dict:
     import json
     import os
     from pathlib import Path
 
     os.chdir(SRC)
-    tag = f"{model}-s{seed}" + (f"-probe{probe}" if probe else "")
+    tag = f"{model}-s{seed}{suffix}" + (f"-probe{probe}" if probe else "")
     out = f"/out/{tag}"
-    cmd = ["python", "-m", "train.sft", "--data", "data/v2_train.jsonl", "--out", out, "--base", BASES[model],
+    cmd = ["python", "-m", "train.sft", "--data", f"data/{data}", "--out", out, "--base", BASES[model],
            "--epochs", str(epochs), "--lr", str(lr), "--bs", str(bs), "--accum", str(accum), "--seed", str(seed),
            "--no-gc", "--max-len", "1024"]
     if probe:
@@ -85,7 +85,7 @@ def evaluate(tag: str, sets: str = "") -> dict:
 
 @app.local_entrypoint()
 def main(runs: str = "qwen0.6:0", probe: int = 0, epochs: float = 1.0, eval_only: str = "", bs: int = 16,
-         accum: int = 2, sets: str = ""):
+         accum: int = 2, sets: str = "", data: str = "v2_train.jsonl", suffix: str = ""):
     import json
 
     if eval_only:
@@ -94,6 +94,7 @@ def main(runs: str = "qwen0.6:0", probe: int = 0, epochs: float = 1.0, eval_only
             print(tag, json.dumps(res, indent=1))
         return
     specs = [(r.split(":")[0], int(r.split(":")[1]) if ":" in r else 0) for r in runs.split(",")]
-    calls = [job.spawn(m, seed=s, epochs=epochs, probe=probe, bs=bs, accum=accum) for m, s in specs]
+    calls = [job.spawn(m, seed=s, epochs=epochs, probe=probe, bs=b, accum=a, data=data, suffix=suffix)
+             for (m, s), (b, a) in zip(specs, [(8, 4) if m == "qwen4" else (bs, accum) for m, _ in specs])]
     for (m, s), c in zip(specs, calls):
         print(m, s, json.dumps(c.get(), indent=1), flush=True)
