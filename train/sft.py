@@ -56,6 +56,8 @@ def main() -> None:
     ap.add_argument("--max-len", type=int, default=1024)
     ap.add_argument("--max-steps", type=int, default=0)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--no-gc", action="store_true", help="skip gradient checkpointing (big GPUs: faster)")
     args = ap.parse_args()
 
     import torch
@@ -63,8 +65,8 @@ def main() -> None:
     from peft import LoraConfig, get_peft_model
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    torch.manual_seed(0)
-    rng = random.Random(0)
+    torch.manual_seed(args.seed)
+    rng = random.Random(args.seed)
     tok = AutoTokenizer.from_pretrained(args.base)
     recs = [json.loads(l) for l in Path(args.data).read_text(encoding="utf-8").splitlines() if l.strip()]
     if args.limit:
@@ -74,12 +76,13 @@ def main() -> None:
     print(f"examples={len(enc)} (dropped {len(recs) - len(enc)} too long)", flush=True)
 
     model = AutoModelForCausalLM.from_pretrained(args.base, torch_dtype=torch.bfloat16).cuda()
-    model.gradient_checkpointing_enable()
-    model.enable_input_require_grads()
+    if not args.no_gc:
+        model.gradient_checkpointing_enable()
+        model.enable_input_require_grads()
     model = get_peft_model(model, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05,
                                              target_modules="all-linear", task_type="CAUSAL_LM"))
     model.print_trainable_parameters()
-    inner = model.base_model.model  # Gemma3ForCausalLM (LoRA injected in place)
+    inner = model.base_model.model  # *ForCausalLM (LoRA injected in place)
     decoder, head = inner.model, inner.lm_head
 
     steps_per_epoch = math.ceil(len(enc) / args.bs / args.accum)

@@ -22,6 +22,8 @@ class Router:
 
         if adapter and base == config.ROUTER_BASE and (Path(adapter) / "adapter_config.json").exists():
             base = json.loads((Path(adapter) / "adapter_config.json").read_text())["base_model_name_or_path"]
+            if "functiongemma" in base and not Path(base).exists():  # trained on a cloud copy of the base
+                base = config.ROUTER_BASE
         self.base, self.fam = base, family(base)
         offline = os.environ.get("VOX_ALLOW_DOWNLOAD") != "1"
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
