@@ -6,6 +6,7 @@ Sets (each scored raw and after entity snapping):
   clean / noisy / screen  the v1 held-out sample (300 Tier-1 + 300 Tier-2), minus the 14 rows whose v1 label
                           the new tools make wrong (data/v2_conflict_ids.txt)
   new / new_screen        held-out templates of the 7 new tools, without and with an unrelated window in front
+  real                    commands on UIA snapshots of real apps on this laptop (data/v2_eval_real.jsonl)
 """
 from __future__ import annotations
 
@@ -37,7 +38,9 @@ def eval_sets(n: int) -> dict[str, list[tuple[dict, str]]]:
     screens = [r for r in recs if r["tier"] == "t2" and r.get("elements")]
     rng = random.Random(3)
     new_screen = [{**r, "elements": s["elements"], "window": s["window"]} for r in new for s in [rng.choice(screens)]]
-    return {"clean": [(r, "text") for r in recs], "noisy": [(r, "noisy_text") for r in recs],
+    real = read_jsonl(DATA_DIR / "v2_eval_real.jsonl") if (DATA_DIR / "v2_eval_real.jsonl").exists() else []
+    return {"real": [(r, "text") for r in real],
+            "clean": [(r, "text") for r in recs], "noisy": [(r, "noisy_text") for r in recs],
             "screen": [(r, "noisy_text") for r in with_distractor(recs)],
             "new": [(r, "text") for r in new], "new_screen": [(r, "text") for r in new_screen]}
 

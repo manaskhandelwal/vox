@@ -1,4 +1,4 @@
-"""Moonshine ASR (offline) + push-to-talk microphone capture."""
+"""Offline ASR (Moonshine or faster-whisper with name hints) + push-to-talk microphone capture."""
 from __future__ import annotations
 
 import time
@@ -99,3 +99,43 @@ def _cached_model_path(arch) -> str | None:
         return path
     except Exception:
         return None
+
+
+class WhisperASR(ASR):
+    """faster-whisper. `hints` (app, folder and file names on this machine) are passed as hotwords so rare
+    names ("zappush", "Notion") are spelled the way they exist instead of as common words."""
+
+    def __init__(self, model: str = "large-v3-turbo", device: str | None = None, hints: list[str] | None = None):
+        from faster_whisper import WhisperModel
+
+        if device is None:
+            import torch
+
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.m = WhisperModel(model, device=device, compute_type="float16" if device == "cuda" else "int8")
+        self.hints = hints or []
+        self.last_ms = 0.0
+
+    def set_hints(self, names) -> None:
+        self.hints = list(dict.fromkeys(n for n in names if n))[:80]
+
+    def transcribe(self, audio, sr: int = SR) -> str:
+        audio = np.asarray(audio, dtype=np.float32)
+        if sr != SR:
+            audio = resample(audio, sr)
+        if audio.size < SR // 10:
+            return ""
+        t0 = time.perf_counter()
+        segs, _ = self.m.transcribe(audio, language="en", beam_size=1, vad_filter=False,
+                                    condition_on_previous_text=False,
+                                    hotwords=", ".join(self.hints) if self.hints else None)
+        text = " ".join(s.text.strip() for s in segs).strip()
+        self.last_ms = (time.perf_counter() - t0) * 1000
+        return text
+
+
+def make_asr(backend: str = config.ASR_BACKEND, hints: list[str] | None = None) -> ASR:
+    """backend: 'moonshine-small' etc. or 'whisper-<size>' (e.g. whisper-large-v3-turbo, whisper-small.en)."""
+    if backend.startswith("whisper-"):
+        return WhisperASR(backend.removeprefix("whisper-"), hints=hints)
+    return ASR(backend.removeprefix("moonshine-"))

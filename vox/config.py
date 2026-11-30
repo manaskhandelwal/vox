@@ -11,6 +11,7 @@ RUNS_DIR = ROOT / "runs"
 ROUTER_BASE = "google/functiongemma-270m-it"
 ROUTER_FALLBACK = "Qwen/Qwen3-0.6B"
 ASR_MODEL = "small"
+ASR_BACKEND = os.environ.get("VOX_ASR", "whisper-large-v3-turbo")  # or moonshine-small
 TTS_VOICE = "af_heart"
 HOTKEY = "ctrl+space"
 

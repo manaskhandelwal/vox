@@ -28,7 +28,8 @@ image = (
     modal.Image.debian_slim(python_version="3.11")
     .pip_install("torch==2.11.0", "transformers==5.20.2", "peft==0.21.3", "accelerate", "rapidfuzz==3.14.5",
                  "jellyfish", "numpy", "safetensors", "huggingface_hub")
-    .env({"HF_HOME": "/cache/hf", "VOX_ALLOW_DOWNLOAD": "1", "PYTHONUNBUFFERED": "1", "TOKENIZERS_PARALLELISM": "false"})
+    .env({"HF_HOME": "/cache/hf", "VOX_ALLOW_DOWNLOAD": "1", "PYTHONUNBUFFERED": "1", "TOKENIZERS_PARALLELISM": "false",
+          "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True"})
     .add_local_python_source("vox", "train", "eval", "datagen", copy=False)
 )
 app = modal.App("vox-router", image=image)
@@ -81,7 +82,8 @@ def evaluate(tag: str) -> dict:
 
 
 @app.local_entrypoint()
-def main(runs: str = "qwen0.6:0", probe: int = 0, epochs: float = 1.0, eval_only: str = ""):
+def main(runs: str = "qwen0.6:0", probe: int = 0, epochs: float = 1.0, eval_only: str = "", bs: int = 16,
+         accum: int = 2):
     import json
 
     if eval_only:
@@ -89,6 +91,6 @@ def main(runs: str = "qwen0.6:0", probe: int = 0, epochs: float = 1.0, eval_only
             print(tag, json.dumps(res, indent=1))
         return
     specs = [(r.split(":")[0], int(r.split(":")[1]) if ":" in r else 0) for r in runs.split(",")]
-    calls = [job.spawn(m, seed=s, epochs=epochs, probe=probe) for m, s in specs]
+    calls = [job.spawn(m, seed=s, epochs=epochs, probe=probe, bs=bs, accum=accum) for m, s in specs]
     for (m, s), c in zip(specs, calls):
         print(m, s, json.dumps(c.get(), indent=1), flush=True)

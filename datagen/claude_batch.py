@@ -53,7 +53,7 @@ def make_request(custom_id: str, system: str, user: str, schema: dict, max_token
 
 
 def run_batch(requests: list[dict], out: Path, budget_usd: float, client=None, poll_s: float = 30.0,
-              est_out_tokens: int = 5000, est_in_tokens: int = 2000, log=print) -> list[dict]:
+              est_out_tokens: int = 5000, est_in_tokens: int = 2000, log=print, parse=None) -> list[dict]:
     """Run requests not already in `out` (jsonl of {custom_id, data|error}). Returns all rows in `out`."""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -94,7 +94,7 @@ def run_batch(requests: list[dict], out: Path, budget_usd: float, client=None, p
                     cost += usage_usd(msg.usage)
                     text = next((blk.text for blk in msg.content if blk.type == "text"), "")
                     try:
-                        row["data"] = json.loads(text)
+                        row["data"] = parse(msg) if parse else json.loads(text)
                     except json.JSONDecodeError:
                         row["error"] = f"bad json (stop={msg.stop_reason})"
                 else:
