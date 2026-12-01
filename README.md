@@ -71,6 +71,16 @@ then `hf auth login`. Download the speech models:
 .venv\Scripts\python scripts/download_models.py
 ```
 
+## Data and models
+
+- Dataset: [manaskhandelwal/vox-commands](https://huggingface.co/datasets/manaskhandelwal/vox-commands) (train v2/v3, all eval sets; personal identifiers replaced).
+- Routers: [manaskhandelwal/vox-router](https://huggingface.co/manaskhandelwal/vox-router) (LoRA adapters, v2 and v3).
+
+```powershell
+hf download manaskhandelwal/vox-router --include "v3-qwen3-0.6b/*" --local-dir hf-router
+Move-Item hf-router3-qwen3-0.6b modelsouter-v3
+```
+
 ## Run
 
 ```powershell
