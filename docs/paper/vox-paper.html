@@ -43,13 +43,14 @@
   .refs ol { padding-left: 1.8em; }
   .refs li { margin-bottom: 2.5pt; text-align: left; }
   svg text { font-family: Arial, Helvetica, sans-serif; }
+  a.cite { color: var(--accent); text-decoration: none; }
   .note { font-size: 8.6pt; color: var(--muted); }
   td .note { white-space: nowrap; font-size: 7.6pt; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Vox: Voice and Text Control of Windows with Small Fine-Tuned Language Models</h1>
+  <h1>Vox: Offline Voice Control of Windows with a 0.6B Language Model and the Accessibility Tree</h1>
   <div class="author-row">
     <div class="author"><div class="authors">Manas Khandelwal</div><div class="affil">Bennett University</div><div class="mail">E23CSEU0975@bennett.edu.in</div></div>
     <div class="author"><div class="authors">Dr. Naween Kumar</div><div class="affil">Bennett University</div><div class="mail">Naween.Kumar1@bennett.edu.in</div></div>
@@ -78,16 +79,16 @@ accessibility, UI Automation, speech recognition, cloud GPU training.</div>
 
 <h2>I. Introduction</h2>
 <p class="noindent">Controlling a computer by voice helps everyone and is essential for people who cannot use a keyboard and mouse
-comfortably. Current tools force a trade-off. Windows Voice Access [1] runs locally but needs exact command phrases and
+comfortably. Current tools force a trade-off. Windows Voice Access [<a class="cite" href="#ref-1">1</a>] runs locally but needs exact command phrases and
 exact control names. Assistants built on large language models (LLMs) accept loose phrasing but send audio and screen content to a
 remote server. Computer-use agents that read screenshots rely on vision-language models with billions of parameters
-[2], [3], [4] and still finish under 60% of tasks.</p>
+[<a class="cite" href="#ref-2">2</a>], [<a class="cite" href="#ref-3">3</a>], [<a class="cite" href="#ref-4">4</a>] and still finish under 60% of tasks.</p>
 <p>Vox removes this trade-off for single commands. It combines three ideas that, to our knowledge, have not been put together
 before: (i) it reads the screen as <i>text</i>, from the accessibility tree that Windows already maintains for screen readers, so
 no vision model is needed; (ii) one small fine-tuned model chooses between system functions and on-screen controls, so the user
 never says which kind of command they mean; and (iii) the model is trained on what the speech recogniser actually writes, not on
 clean text, so it tolerates recognition errors. The result runs on a 4&nbsp;GB laptop GPU and sends nothing over the network.</p>
-<p>The starting point is TinyAgent [5], which showed that a 1.1B model fine-tuned for function calling can match
+<p>The starting point is TinyAgent [<a class="cite" href="#ref-5">5</a>], which showed that a 1.1B model fine-tuned for function calling can match
 GPT-4-Turbo on a fixed set of assistant tools. Our first version of Vox applied this to a 270M model and got 56.5% of noisy spoken
 commands fully right. This paper explains where the other 43.5% went and removes most of them in two rounds. Version&nbsp;2 (v2)
 changes the speech recogniser, the model size, the amount of training data and the set of functions, and measures each change.
@@ -151,35 +152,35 @@ relevant to the command, and emits up to three calls. Recognition hints are the 
 
 <h2>II. Related Work</h2>
 <h3>A. Function calling with small models</h3>
-<p class="noindent">Toolformer [6] and Gorilla [7] showed that language models can learn to emit API calls, and
-ToolLLM [8] scaled this to thousands of real APIs with LLM-generated training data. The Berkeley Function Calling Leaderboard
-[9] measures the skill across models. TinyAgent [5] moved function calling to the edge with a fine-tuned 1.1B model.
-Small models need task-specific fine-tuning to call functions reliably [10]; FunctionGemma [11], built on
-Gemma&nbsp;3 [12], and the Qwen3 family [13] are open bases for it. We fine-tune both families with LoRA [14] under one
-recipe. Like Self-Instruct [15], our training data is written by a stronger LLM and filtered in code.</p>
+<p class="noindent">Toolformer [<a class="cite" href="#ref-6">6</a>] and Gorilla [<a class="cite" href="#ref-7">7</a>] showed that language models can learn to emit API calls, and
+ToolLLM [<a class="cite" href="#ref-8">8</a>] scaled this to thousands of real APIs with LLM-generated training data. The Berkeley Function Calling Leaderboard
+[<a class="cite" href="#ref-9">9</a>] measures the skill across models. TinyAgent [<a class="cite" href="#ref-5">5</a>] moved function calling to the edge with a fine-tuned 1.1B model.
+Small models need task-specific fine-tuning to call functions reliably [<a class="cite" href="#ref-10">10</a>]; FunctionGemma [<a class="cite" href="#ref-11">11</a>], built on
+Gemma&nbsp;3 [<a class="cite" href="#ref-12">12</a>], and the Qwen3 family [<a class="cite" href="#ref-13">13</a>] are open bases for it. We fine-tune both families with LoRA [<a class="cite" href="#ref-14">14</a>] under one
+recipe. Like Self-Instruct [<a class="cite" href="#ref-15">15</a>], our training data is written by a stronger LLM and filtered in code.</p>
 <h3>B. Grounding commands in user interfaces</h3>
 <p class="noindent">Mapping a natural-language instruction to a control on screen was first studied on mobile apps: Li et&nbsp;al.
-[16] grounded instructions in Android view hierarchies, and Wang et&nbsp;al. [17] showed that an LLM can read a view
-hierarchy as text. On the web, Mind2Web [18] first ranks page elements with a small model and passes only the top candidates
-to an LLM, the same idea as our Element-RAG, and SeeAct [19] and WebArena [20] study agents that act on live pages. For
-the desktop, UFO [2] controls Windows applications with GPT-4V and UI Automation, and OSWorld [3] and Windows Agent Arena
-[4] benchmark screenshot-driven agents, where open 2B&ndash;8B vision models complete well under 60% of tasks. Screen Recognition
-[21] shows the opposite direction: rebuilding accessibility data from pixels when apps do not expose it. Vox differs from
+[<a class="cite" href="#ref-16">16</a>] grounded instructions in Android view hierarchies, and Wang et&nbsp;al. [<a class="cite" href="#ref-17">17</a>] showed that an LLM can read a view
+hierarchy as text. On the web, Mind2Web [<a class="cite" href="#ref-18">18</a>] first ranks page elements with a small model and passes only the top candidates
+to an LLM, the same idea as our Element-RAG, and SeeAct [<a class="cite" href="#ref-19">19</a>] and WebArena [<a class="cite" href="#ref-20">20</a>] study agents that act on live pages. For
+the desktop, UFO [<a class="cite" href="#ref-2">2</a>] controls Windows applications with GPT-4V and UI Automation, and OSWorld [<a class="cite" href="#ref-3">3</a>] and Windows Agent Arena
+[<a class="cite" href="#ref-4">4</a>] benchmark screenshot-driven agents, where open 2B&ndash;8B vision models complete well under 60% of tasks. Screen Recognition
+[<a class="cite" href="#ref-21">21</a>] shows the opposite direction: rebuilding accessibility data from pixels when apps do not expose it. Vox differs from
 all of these in two ways: it receives <i>speech</i>, and its model is small enough to run on the user's laptop, because it reads the
 accessibility tree as a few hundred tokens of text and handles one command at a time rather than long tasks.</p>
 <h3>C. Spoken commands and spoken tool calling</h3>
-<p class="noindent">Spoken language understanding maps speech to intents and slots; Fluent Speech Commands [22] and SLURP
-[23] are standard datasets, but their outputs are fixed intent labels, not calls on the current screen. Recent benchmarks of
-voice agents [24], [25] find that recognition errors mostly corrupt argument values rather than the structure
+<p class="noindent">Spoken language understanding maps speech to intents and slots; Fluent Speech Commands [<a class="cite" href="#ref-22">22</a>] and SLURP
+[<a class="cite" href="#ref-23">23</a>] are standard datasets, but their outputs are fixed intent labels, not calls on the current screen. Recent benchmarks of
+voice agents [<a class="cite" href="#ref-24">24</a>], [<a class="cite" href="#ref-25">25</a>] find that recognition errors mostly corrupt argument values rather than the structure
 of the call. We measure this directly by running every router on the transcripts of four recognisers, from the on-device Moonshine
-[26] to Whisper [27] (see [28] for their standing on a public leaderboard), and we train on recogniser output
+[<a class="cite" href="#ref-26">26</a>] to Whisper [<a class="cite" href="#ref-27">27</a>] (see [<a class="cite" href="#ref-28">28</a>] for their standing on a public leaderboard), and we train on recogniser output
 rather than clean text.</p>
 <h3>D. Targeted data and evaluation</h3>
-<p class="noindent">Behavioural testing with CheckList [29] showed that grouping errors by capability reveals failures that a
+<p class="noindent">Behavioural testing with CheckList [<a class="cite" href="#ref-29">29</a>] showed that grouping errors by capability reveals failures that a
 single accuracy number hides; we use the same idea to decide which training data to add. Our look-alike distractor windows play the
-role of hard negatives in dense retrieval [30]. Northcutt et&nbsp;al. [31] found label errors in common test sets, which
-motivates our manual audit of the remaining errors. We compare models with McNemar's test [32], recommended for paired
-classifier comparison by Dietterich [33], and report bootstrap intervals [34].</p>
+role of hard negatives in dense retrieval [<a class="cite" href="#ref-30">30</a>]. Northcutt et&nbsp;al. [<a class="cite" href="#ref-31">31</a>] found label errors in common test sets, which
+motivates our manual audit of the remaining errors. We compare models with McNemar's test [<a class="cite" href="#ref-32">32</a>], recommended for paired
+classifier comparison by Dietterich [<a class="cite" href="#ref-33">33</a>], and report bootstrap intervals [<a class="cite" href="#ref-34">34</a>].</p>
 
 <h2>III. System Design</h2>
 <h3>A. Functions</h3>
@@ -210,12 +211,12 @@ version&nbsp;2. <code>calculate</code> uses a restricted parser that accepts onl
 </figure>
 <h3>B. Accessibility snapshot and Element-RAG</h3>
 <p class="noindent">On each command Vox walks the foreground window's UI Automation tree and keeps interactive controls and
-readable text as <i>(id, role, name, value, parent)</i>. Element-RAG scores every control by fuzzy token-set similarity [35] between
+readable text as <i>(id, role, name, value, parent)</i>. Element-RAG scores every control by fuzzy token-set similarity [<a class="cite" href="#ref-35">35</a>] between
 the utterance and the control's name, automation id and value, adds a quarter of the parent's score and a bonus when the utterance
 names the control's role, and keeps the top 15. This is retrieval in the sense of retrieval-augmented generation
-[36]: only the retrieved controls enter the prompt, which keeps it short enough for a small model. On held-out synthetic screens the correct control is among them in 94.6% of cases.</p>
+[<a class="cite" href="#ref-36">36</a>]: only the retrieved controls enter the prompt, which keeps it short enough for a small model. On held-out synthetic screens the correct control is among them in 94.6% of cases.</p>
 <h3>C. Router</h3>
-<p class="noindent">The router is a base language model with a LoRA adapter [14] (rank 16, &alpha;&nbsp;=&nbsp;32, all linear
+<p class="noindent">The router is a base language model with a LoRA adapter [<a class="cite" href="#ref-14">14</a>] (rank 16, &alpha;&nbsp;=&nbsp;32, all linear
 layers). It is prompted without tool schemas, since the adapter learns the tool set: a system line, the window title, the shown
 elements and the command (about 100 tokens without elements). Calls are written in FunctionGemma's call syntax; for Qwen3 the same
 syntax is plain text ending in the chat end token, so one parser serves every base. Trainable parameters are 3.8M (FunctionGemma-270M),
@@ -228,7 +229,7 @@ Unusual names (&ldquo;zappush.com&rdquo;) are then spelled as they exist instead
 Moonshine remains available for machines without a GPU.</p>
 <h3>E. Entity snapping and safety</h3>
 <p class="noindent">After decoding, string arguments are replaced by the closest real app, file or folder when the match is strong
-(a maximum of fuzzy and Metaphone [37] ratios, threshold 78/100); a spoken file extension is binding, and a web domain the user said
+(a maximum of fuzzy and Metaphone [<a class="cite" href="#ref-37">37</a>] ratios, threshold 78/100); a spoken file extension is binding, and a web domain the user said
 overrides a rewritten one. Deleting, closing apps, locking, closing shortcuts and typing followed by Enter are confirmed aloud with
 the resolved target, deletion goes to the Recycle Bin, and <code>unsupported</code> is never executed.</p>
 
@@ -244,7 +245,7 @@ the matching training rows that labelled a now-supported request as <code>unsupp
 <p><b>On-screen commands.</b> 262 described views of common apps were synthesised as element lists with commands addressing them,
 then augmented by shuffling and renumbering. Version 1 trained on a 28,000-example subset; version 2 uses every example outside
 the held-out templates.</p>
-<p><b>Speech and context.</b> Commands were spoken by Kokoro [38], a StyleTTS&nbsp;2-based [39] voice model, with a random voice and speed, mixed with white or brown noise at
+<p><b>Speech and context.</b> Commands were spoken by Kokoro [<a class="cite" href="#ref-38">38</a>], a StyleTTS&nbsp;2-based [<a class="cite" href="#ref-39">39</a>] voice model, with a random voice and speed, mixed with white or brown noise at
 no added noise, 20&nbsp;dB or 10&nbsp;dB SNR, and transcribed by Moonshine; training keeps both spellings. Half of the system-tool
 examples carry an unrelated synthetic screen in context, because at runtime some window is always in front.</p>
 <p><b>Splits.</b> Train and test are split by template id, so no test template is seen in training.</p>
@@ -360,7 +361,7 @@ screen is used in training. The test conditions are:</p>
 <p>The router sees Element-RAG's top 15 controls computed from its input text, so a retrieval miss counts as an error. We report
 <i>exact</i> accuracy: a command counts as correct only if every call has the right function and the right arguments, in the right
 order, after entity snapping (the runtime configuration). Intervals are 95% percentile bootstraps over examples (1,000 resamples)
-[34]. Claude Opus 5.5 is tested zero-shot with native tool use, the same prompt content, all 36 function schemas and the labelling
+[<a class="cite" href="#ref-34">34</a>]. Claude Opus 5.5 is tested zero-shot with native tool use, the same prompt content, all 36 function schemas and the labelling
 rules used to write the data.</p>
 
 <figure class="wide">
@@ -716,45 +717,45 @@ controls and speech that changes a name or number, which the future work above a
 <div class="refs">
 <h2>References</h2>
 <ol>
-<li>Microsoft, &ldquo;Use Voice Access to control your PC and author text with your voice,&rdquo; Windows support documentation, 2024.</li>
-<li>C. Zhang, L. Li, S. He, X. Zhang, B. Qiao, S. Qin, M. Ma, Y. Kang, Q. Lin, S. Rajmohan, D. Zhang, Q. Zhang, &ldquo;UFO: A UI-focused agent for Windows OS interaction,&rdquo; in <i>Proc. NAACL</i>, 2025, pp. 597&ndash;622.</li>
-<li>T. Xie <i>et al.</i>, &ldquo;OSWorld: Benchmarking multimodal agents for open-ended tasks in real computer environments,&rdquo; in <i>Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track</i>, 2024.</li>
-<li>R. Bonatti <i>et al.</i>, &ldquo;Windows Agent Arena: Evaluating multi-modal OS agents at scale,&rdquo; in <i>Proc. 42nd Int. Conf. Machine Learning (ICML)</i>, PMLR 267, 2025, pp. 4874&ndash;4910.</li>
-<li>L. E. Erdogan, N. Lee, S. Jha, S. Kim, R. Tabrizi, S. Moon, C. Hooper, G. Anumanchipalli, K. Keutzer, A. Gholami, &ldquo;TinyAgent: Function calling at the edge,&rdquo; in <i>Proc. EMNLP: System Demonstrations</i>, 2024.</li>
-<li>T. Schick, J. Dwivedi-Yu, R. Dess&igrave;, R. Raileanu, M. Lomeli, E. Hambro, L. Zettlemoyer, N. Cancedda, T. Scialom, &ldquo;Toolformer: Language models can teach themselves to use tools,&rdquo; in <i>NeurIPS</i>, 2023.</li>
-<li>S. G. Patil, T. Zhang, X. Wang, J. E. Gonzalez, &ldquo;Gorilla: Large language model connected with massive APIs,&rdquo; in <i>NeurIPS</i>, 2024.</li>
-<li>Y. Qin <i>et al.</i>, &ldquo;ToolLLM: Facilitating large language models to master 16000+ real-world APIs,&rdquo; in <i>Proc. Int. Conf. Learning Representations (ICLR)</i>, 2024.</li>
-<li>S. G. Patil, H. Mao, F. Yan, C. C.-J. Ji, V. Suresh, I. Stoica, J. E. Gonzalez, &ldquo;The Berkeley Function Calling Leaderboard (BFCL): From tool use to agentic evaluation of large language models,&rdquo; in <i>Proc. ICML</i>, 2025.</li>
-<li>I. Kavathekar, R. Donakanti, P. Kumaraguru, K. Vaidhyanathan, &ldquo;Small models, big tasks: An exploratory empirical study on small language models for function calling,&rdquo; in <i>Proc. Int. Conf. Evaluation and Assessment in Software Engineering (EASE)</i>, 2025.</li>
-<li>Google, &ldquo;FunctionGemma-270M-it,&rdquo; model card, Hugging Face (google/functiongemma-270m-it), 2025.</li>
-<li>Gemma Team, Google DeepMind, &ldquo;Gemma 3 technical report,&rdquo; arXiv:2503.19786, 2025.</li>
-<li>Qwen Team, &ldquo;Qwen3 technical report,&rdquo; arXiv:2505.09388, 2025.</li>
-<li>E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, W. Chen, &ldquo;LoRA: Low-rank adaptation of large language models,&rdquo; in <i>Proc. ICLR</i>, 2022.</li>
-<li>Y. Wang, Y. Kordi, S. Mishra, A. Liu, N. A. Smith, D. Khashabi, H. Hajishirzi, &ldquo;Self-Instruct: Aligning language models with self-generated instructions,&rdquo; in <i>Proc. 61st Annu. Meeting of the ACL</i>, 2023, pp. 13484&ndash;13508.</li>
-<li>Y. Li, J. He, X. Zhou, Y. Zhang, J. Baldridge, &ldquo;Mapping natural language instructions to mobile UI action sequences,&rdquo; in <i>Proc. 58th Annu. Meeting of the ACL</i>, 2020, pp. 8198&ndash;8210.</li>
-<li>B. Wang, G. Li, Y. Li, &ldquo;Enabling conversational interaction with mobile UI using large language models,&rdquo; in <i>Proc. CHI Conf. Human Factors in Computing Systems</i>, 2023.</li>
-<li>X. Deng, Y. Gu, B. Zheng, S. Chen, S. Stevens, B. Wang, H. Sun, Y. Su, &ldquo;Mind2Web: Towards a generalist agent for the web,&rdquo; in <i>NeurIPS, Datasets and Benchmarks Track</i>, 2023.</li>
-<li>B. Zheng, B. Gou, J. Kil, H. Sun, Y. Su, &ldquo;GPT-4V(ision) is a generalist web agent, if grounded,&rdquo; in <i>Proc. ICML</i>, 2024.</li>
-<li>S. Zhou <i>et al.</i>, &ldquo;WebArena: A realistic web environment for building autonomous agents,&rdquo; in <i>Proc. ICLR</i>, 2024.</li>
-<li>X. Zhang <i>et al.</i>, &ldquo;Screen Recognition: Creating accessibility metadata for mobile applications from pixels,&rdquo; in <i>Proc. CHI Conf. Human Factors in Computing Systems</i>, 2021.</li>
-<li>L. Lugosch, M. Ravanelli, P. Ignoto, V. S. Tomar, Y. Bengio, &ldquo;Speech model pre-training for end-to-end spoken language understanding,&rdquo; in <i>Proc. Interspeech</i>, 2019, pp. 814&ndash;818.</li>
-<li>E. Bastianelli, A. Vanzo, P. Swietojanski, V. Rieser, &ldquo;SLURP: A spoken language understanding resource package,&rdquo; in <i>Proc. EMNLP</i>, 2020, pp. 7252&ndash;7262.</li>
-<li>D. Jain, H. Shukla, G. Rajeev, A. Kulkarni, C. Khatri, S. Agarwal, &ldquo;VoiceAgentBench: Are voice assistants ready for agentic tasks?&rdquo; arXiv:2510.07978, 2025.</li>
-<li>M. T. R. Laskar, X.-Y. Fu, &ldquo;From text to voice: A reproducible and verifiable framework for evaluating tool calling LLM agents,&rdquo; arXiv:2605.15104, 2026.</li>
-<li>N. Jeffries, E. King, M. Kudlur, G. Nicholson, J. Wang, P. Warden, &ldquo;Moonshine: Speech recognition for live transcription and voice commands,&rdquo; arXiv:2410.15608, 2024.</li>
-<li>A. Radford, J. W. Kim, T. Xu, G. Brockman, C. McLeavey, I. Sutskever, &ldquo;Robust speech recognition via large-scale weak supervision,&rdquo; in <i>Proc. ICML</i>, PMLR 202, 2023, pp. 28492&ndash;28518.</li>
-<li>V. Srivastav, S. Zheng, E. Bezzam, E. Le Bihan, A. Moumen, S. Gandhi, &ldquo;Open ASR Leaderboard: Towards reproducible and transparent multilingual speech recognition evaluation,&rdquo; arXiv:2510.06961, 2025.</li>
-<li>M. T. Ribeiro, T. Wu, C. Guestrin, S. Singh, &ldquo;Beyond accuracy: Behavioral testing of NLP models with CheckList,&rdquo; in <i>Proc. 58th Annu. Meeting of the ACL</i>, 2020, pp. 4902&ndash;4912.</li>
-<li>V. Karpukhin, B. O&#287;uz, S. Min, P. Lewis, L. Wu, S. Edunov, D. Chen, W. Yih, &ldquo;Dense passage retrieval for open-domain question answering,&rdquo; in <i>Proc. EMNLP</i>, 2020, pp. 6769&ndash;6781.</li>
-<li>C. G. Northcutt, A. Athalye, J. Mueller, &ldquo;Pervasive label errors in test sets destabilize machine learning benchmarks,&rdquo; in <i>NeurIPS, Datasets and Benchmarks Track</i>, 2021.</li>
-<li>Q. McNemar, &ldquo;Note on the sampling error of the difference between correlated proportions or percentages,&rdquo; <i>Psychometrika</i>, vol. 12, no. 2, pp. 153&ndash;157, 1947.</li>
-<li>T. G. Dietterich, &ldquo;Approximate statistical tests for comparing supervised classification learning algorithms,&rdquo; <i>Neural Computation</i>, vol. 10, no. 7, pp. 1895&ndash;1923, 1998.</li>
-<li>B. Efron, &ldquo;Bootstrap methods: Another look at the jackknife,&rdquo; <i>The Annals of Statistics</i>, vol. 7, no. 1, pp. 1&ndash;26, 1979.</li>
-<li>V. I. Levenshtein, &ldquo;Binary codes capable of correcting deletions, insertions, and reversals,&rdquo; <i>Soviet Physics Doklady</i>, vol. 10, no. 8, pp. 707&ndash;710, 1966.</li>
-<li>P. Lewis, E. Perez, A. Piktus, F. Petroni, V. Karpukhin, N. Goyal, H. K&uuml;ttler, M. Lewis, W. Yih, T. Rockt&auml;schel, S. Riedel, D. Kiela, &ldquo;Retrieval-augmented generation for knowledge-intensive NLP tasks,&rdquo; in <i>NeurIPS</i>, 2020.</li>
-<li>L. Philips, &ldquo;Hanging on the Metaphone,&rdquo; <i>Computer Language</i>, vol. 7, no. 12, 1990.</li>
-<li>hexgrad, &ldquo;Kokoro-82M,&rdquo; text-to-speech model card, Hugging Face (hexgrad/Kokoro-82M), 2025.</li>
-<li>Y. A. Li, C. Han, V. S. Raghavan, G. Mischler, N. Mesgarani, &ldquo;StyleTTS 2: Towards human-level text-to-speech through style diffusion and adversarial training with large speech language models,&rdquo; in <i>NeurIPS</i>, 2023.</li>
+<li id="ref-1">Microsoft, &ldquo;Use Voice Access to control your PC and author text with your voice,&rdquo; Windows support documentation, 2024.</li>
+<li id="ref-2">C. Zhang, L. Li, S. He, X. Zhang, B. Qiao, S. Qin, M. Ma, Y. Kang, Q. Lin, S. Rajmohan, D. Zhang, Q. Zhang, &ldquo;UFO: A UI-focused agent for Windows OS interaction,&rdquo; in <i>Proc. NAACL</i>, 2025, pp. 597&ndash;622.</li>
+<li id="ref-3">T. Xie <i>et al.</i>, &ldquo;OSWorld: Benchmarking multimodal agents for open-ended tasks in real computer environments,&rdquo; in <i>Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track</i>, 2024.</li>
+<li id="ref-4">R. Bonatti <i>et al.</i>, &ldquo;Windows Agent Arena: Evaluating multi-modal OS agents at scale,&rdquo; in <i>Proc. 42nd Int. Conf. Machine Learning (ICML)</i>, PMLR 267, 2025, pp. 4874&ndash;4910.</li>
+<li id="ref-5">L. E. Erdogan, N. Lee, S. Jha, S. Kim, R. Tabrizi, S. Moon, C. Hooper, G. Anumanchipalli, K. Keutzer, A. Gholami, &ldquo;TinyAgent: Function calling at the edge,&rdquo; in <i>Proc. EMNLP: System Demonstrations</i>, 2024.</li>
+<li id="ref-6">T. Schick, J. Dwivedi-Yu, R. Dess&igrave;, R. Raileanu, M. Lomeli, E. Hambro, L. Zettlemoyer, N. Cancedda, T. Scialom, &ldquo;Toolformer: Language models can teach themselves to use tools,&rdquo; in <i>NeurIPS</i>, 2023.</li>
+<li id="ref-7">S. G. Patil, T. Zhang, X. Wang, J. E. Gonzalez, &ldquo;Gorilla: Large language model connected with massive APIs,&rdquo; in <i>NeurIPS</i>, 2024.</li>
+<li id="ref-8">Y. Qin <i>et al.</i>, &ldquo;ToolLLM: Facilitating large language models to master 16000+ real-world APIs,&rdquo; in <i>Proc. Int. Conf. Learning Representations (ICLR)</i>, 2024.</li>
+<li id="ref-9">S. G. Patil, H. Mao, F. Yan, C. C.-J. Ji, V. Suresh, I. Stoica, J. E. Gonzalez, &ldquo;The Berkeley Function Calling Leaderboard (BFCL): From tool use to agentic evaluation of large language models,&rdquo; in <i>Proc. ICML</i>, 2025.</li>
+<li id="ref-10">I. Kavathekar, R. Donakanti, P. Kumaraguru, K. Vaidhyanathan, &ldquo;Small models, big tasks: An exploratory empirical study on small language models for function calling,&rdquo; in <i>Proc. Int. Conf. Evaluation and Assessment in Software Engineering (EASE)</i>, 2025.</li>
+<li id="ref-11">Google, &ldquo;FunctionGemma-270M-it,&rdquo; model card, Hugging Face (google/functiongemma-270m-it), 2025.</li>
+<li id="ref-12">Gemma Team, Google DeepMind, &ldquo;Gemma 3 technical report,&rdquo; arXiv:2503.19786, 2025.</li>
+<li id="ref-13">Qwen Team, &ldquo;Qwen3 technical report,&rdquo; arXiv:2505.09388, 2025.</li>
+<li id="ref-14">E. J. Hu, Y. Shen, P. Wallis, Z. Allen-Zhu, Y. Li, S. Wang, L. Wang, W. Chen, &ldquo;LoRA: Low-rank adaptation of large language models,&rdquo; in <i>Proc. ICLR</i>, 2022.</li>
+<li id="ref-15">Y. Wang, Y. Kordi, S. Mishra, A. Liu, N. A. Smith, D. Khashabi, H. Hajishirzi, &ldquo;Self-Instruct: Aligning language models with self-generated instructions,&rdquo; in <i>Proc. 61st Annu. Meeting of the ACL</i>, 2023, pp. 13484&ndash;13508.</li>
+<li id="ref-16">Y. Li, J. He, X. Zhou, Y. Zhang, J. Baldridge, &ldquo;Mapping natural language instructions to mobile UI action sequences,&rdquo; in <i>Proc. 58th Annu. Meeting of the ACL</i>, 2020, pp. 8198&ndash;8210.</li>
+<li id="ref-17">B. Wang, G. Li, Y. Li, &ldquo;Enabling conversational interaction with mobile UI using large language models,&rdquo; in <i>Proc. CHI Conf. Human Factors in Computing Systems</i>, 2023.</li>
+<li id="ref-18">X. Deng, Y. Gu, B. Zheng, S. Chen, S. Stevens, B. Wang, H. Sun, Y. Su, &ldquo;Mind2Web: Towards a generalist agent for the web,&rdquo; in <i>NeurIPS, Datasets and Benchmarks Track</i>, 2023.</li>
+<li id="ref-19">B. Zheng, B. Gou, J. Kil, H. Sun, Y. Su, &ldquo;GPT-4V(ision) is a generalist web agent, if grounded,&rdquo; in <i>Proc. ICML</i>, 2024.</li>
+<li id="ref-20">S. Zhou <i>et al.</i>, &ldquo;WebArena: A realistic web environment for building autonomous agents,&rdquo; in <i>Proc. ICLR</i>, 2024.</li>
+<li id="ref-21">X. Zhang <i>et al.</i>, &ldquo;Screen Recognition: Creating accessibility metadata for mobile applications from pixels,&rdquo; in <i>Proc. CHI Conf. Human Factors in Computing Systems</i>, 2021.</li>
+<li id="ref-22">L. Lugosch, M. Ravanelli, P. Ignoto, V. S. Tomar, Y. Bengio, &ldquo;Speech model pre-training for end-to-end spoken language understanding,&rdquo; in <i>Proc. Interspeech</i>, 2019, pp. 814&ndash;818.</li>
+<li id="ref-23">E. Bastianelli, A. Vanzo, P. Swietojanski, V. Rieser, &ldquo;SLURP: A spoken language understanding resource package,&rdquo; in <i>Proc. EMNLP</i>, 2020, pp. 7252&ndash;7262.</li>
+<li id="ref-24">D. Jain, H. Shukla, G. Rajeev, A. Kulkarni, C. Khatri, S. Agarwal, &ldquo;VoiceAgentBench: Are voice assistants ready for agentic tasks?&rdquo; arXiv:2510.07978, 2025.</li>
+<li id="ref-25">M. T. R. Laskar, X.-Y. Fu, &ldquo;From text to voice: A reproducible and verifiable framework for evaluating tool calling LLM agents,&rdquo; arXiv:2605.15104, 2026.</li>
+<li id="ref-26">N. Jeffries, E. King, M. Kudlur, G. Nicholson, J. Wang, P. Warden, &ldquo;Moonshine: Speech recognition for live transcription and voice commands,&rdquo; arXiv:2410.15608, 2024.</li>
+<li id="ref-27">A. Radford, J. W. Kim, T. Xu, G. Brockman, C. McLeavey, I. Sutskever, &ldquo;Robust speech recognition via large-scale weak supervision,&rdquo; in <i>Proc. ICML</i>, PMLR 202, 2023, pp. 28492&ndash;28518.</li>
+<li id="ref-28">V. Srivastav, S. Zheng, E. Bezzam, E. Le Bihan, A. Moumen, S. Gandhi, &ldquo;Open ASR Leaderboard: Towards reproducible and transparent multilingual speech recognition evaluation,&rdquo; arXiv:2510.06961, 2025.</li>
+<li id="ref-29">M. T. Ribeiro, T. Wu, C. Guestrin, S. Singh, &ldquo;Beyond accuracy: Behavioral testing of NLP models with CheckList,&rdquo; in <i>Proc. 58th Annu. Meeting of the ACL</i>, 2020, pp. 4902&ndash;4912.</li>
+<li id="ref-30">V. Karpukhin, B. O&#287;uz, S. Min, P. Lewis, L. Wu, S. Edunov, D. Chen, W. Yih, &ldquo;Dense passage retrieval for open-domain question answering,&rdquo; in <i>Proc. EMNLP</i>, 2020, pp. 6769&ndash;6781.</li>
+<li id="ref-31">C. G. Northcutt, A. Athalye, J. Mueller, &ldquo;Pervasive label errors in test sets destabilize machine learning benchmarks,&rdquo; in <i>NeurIPS, Datasets and Benchmarks Track</i>, 2021.</li>
+<li id="ref-32">Q. McNemar, &ldquo;Note on the sampling error of the difference between correlated proportions or percentages,&rdquo; <i>Psychometrika</i>, vol. 12, no. 2, pp. 153&ndash;157, 1947.</li>
+<li id="ref-33">T. G. Dietterich, &ldquo;Approximate statistical tests for comparing supervised classification learning algorithms,&rdquo; <i>Neural Computation</i>, vol. 10, no. 7, pp. 1895&ndash;1923, 1998.</li>
+<li id="ref-34">B. Efron, &ldquo;Bootstrap methods: Another look at the jackknife,&rdquo; <i>The Annals of Statistics</i>, vol. 7, no. 1, pp. 1&ndash;26, 1979.</li>
+<li id="ref-35">V. I. Levenshtein, &ldquo;Binary codes capable of correcting deletions, insertions, and reversals,&rdquo; <i>Soviet Physics Doklady</i>, vol. 10, no. 8, pp. 707&ndash;710, 1966.</li>
+<li id="ref-36">P. Lewis, E. Perez, A. Piktus, F. Petroni, V. Karpukhin, N. Goyal, H. K&uuml;ttler, M. Lewis, W. Yih, T. Rockt&auml;schel, S. Riedel, D. Kiela, &ldquo;Retrieval-augmented generation for knowledge-intensive NLP tasks,&rdquo; in <i>NeurIPS</i>, 2020.</li>
+<li id="ref-37">L. Philips, &ldquo;Hanging on the Metaphone,&rdquo; <i>Computer Language</i>, vol. 7, no. 12, 1990.</li>
+<li id="ref-38">hexgrad, &ldquo;Kokoro-82M,&rdquo; text-to-speech model card, Hugging Face (hexgrad/Kokoro-82M), 2025.</li>
+<li id="ref-39">Y. A. Li, C. Han, V. S. Raghavan, G. Mischler, N. Mesgarani, &ldquo;StyleTTS 2: Towards human-level text-to-speech through style diffusion and adversarial training with large speech language models,&rdquo; in <i>NeurIPS</i>, 2023.</li>
 </ol>
 </div>
 
