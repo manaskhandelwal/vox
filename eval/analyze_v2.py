@@ -19,7 +19,7 @@ MODELS = [("fg270-s0", "FunctionGemma-270M", 0.27), ("qwen0.6-s0", "Qwen3-0.6B",
           ("qwen0.6-s0-v3", "Qwen3-0.6B v3", 0.6), ("qwen4-s0-v3", "Qwen3-4B v3", 4.0)]
 SEEDS = ["qwen1.7-s0", "qwen1.7-s1", "qwen1.7-s2"]
 SETS = ["clean", "noisy", "screen", "new", "new_screen", "real"]
-SET_LABEL = {"clean": "Clean text", "noisy": "Noisy speech", "screen": "Other window open", "new": "New tools",
+SET_LABEL = {"clean": "Clean text", "noisy": "Noisy speech", "screen": "Speech + window", "new": "New tools",
              "new_screen": "New tools + window", "real": "Real screens"}
 
 
@@ -131,6 +131,19 @@ def main() -> None:
         if rows:
             cell = lambda s: f"{fmt(acc([r for r in rows if r['set'] == s]))} → {fmt(acc([r for r in rows if r['set'] == s], 'exact_snap'))}"  # noqa: E731
             md.append(f"| {name} | {cell('noisy')} | {cell('screen')} |")
+    # Window effect: the "screen" set is the Tier-1 commands as Moonshine transcripts with an unrelated window in front,
+    # so compare it with the same commands without the window (noisy) and as clean text.
+    md.append("\n## Window effect on the same 294 Tier-1 commands (clean text / speech / speech + window)\n")
+    md.append("| Router | Clean text | Speech | Speech + window | window cost |\n|---|---|---|---|---|")
+    out["window_effect"] = {}
+    for tag, name, _ in MODELS + [("claude_claude-opus-5-5", "Claude Opus 5.5", None)]:
+        rows = runs.get(tag) or (claude if tag.startswith("claude") else [])
+        ids = {r["id"] for r in rows if r["set"] == "screen"}
+        if not ids:
+            continue
+        v = {s: acc([r for r in rows if r["set"] == s and r["id"] in ids], "exact_snap") for s in ("clean", "noisy", "screen")}
+        out["window_effect"][name] = v
+        md.append(f"| {name} | {fmt(v['clean'])} | {fmt(v['noisy'])} | {fmt(v['screen'])} | {v['screen'] - v['noisy']:+.1f} |")
     # Error taxonomy, best model
     best = max((t for t, _, _ in MODELS if runs[t]), key=lambda t: acc([r for r in runs[t] if r["set"] == "clean"]) or 0)
     md.append(f"\n## Error types ({dict((t, n) for t, n, _ in MODELS)[best]}; share of all examples in the set)\n")

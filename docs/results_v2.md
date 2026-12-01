@@ -2,7 +2,7 @@
 
 ## Main results: exact match % (all calls and arguments right)
 
-| Router | Params (B) | Clean text | Noisy speech | Other window open | New tools | New tools + window | Real screens |
+| Router | Params (B) | Clean text | Noisy speech | Speech + window | New tools | New tools + window | Real screens |
 |---|---|---|---|---|---|---|---|
 | FunctionGemma-270M + LoRA | 0.27 | 80.6 | 62.3 | 61.9 | 86.6 | 84.7 | 61.2 |
 | Qwen3-0.6B + LoRA | 0.6 | 87.7 | 68.9 | 68.4 | 91.6 | 90.1 | 78.5 |
@@ -14,7 +14,7 @@
 
 ## 95% bootstrap intervals (exact, after snapping)
 
-| Router | Clean text | Noisy speech | Other window open | New tools | New tools + window | Real screens |
+| Router | Clean text | Noisy speech | Speech + window | New tools | New tools + window | Real screens |
 |---|---|---|---|---|---|---|
 | FunctionGemma-270M | 77.4–83.7 | 58.4–66.2 | 56.1–67.7 | 84.6–88.7 | 82.4–87.0 | 56.7–65.7 |
 | Qwen3-0.6B | 85.0–90.1 | 65.2–72.7 | 62.6–73.5 | 89.9–93.3 | 88.1–91.9 | 74.7–82.3 |
@@ -29,7 +29,7 @@
 |---|---|---|---|
 | Clean text | 88.4 | 0.8 | 89.1, 87.5, 88.6 |
 | Noisy speech | 69.7 | 1.1 | 69.4, 68.9, 70.9 |
-| Other window open | 70.2 | 0.5 | 70.7, 70.1, 69.7 |
+| Speech + window | 70.2 | 0.5 | 70.7, 70.1, 69.7 |
 | New tools | 92.1 | 0.6 | 92.8, 91.6, 91.9 |
 | New tools + window | 90.8 | 0.5 | 91.3, 90.4, 90.7 |
 | Real screens | 82.0 | 0.7 | 81.8, 81.4, 82.7 |
@@ -45,9 +45,21 @@
 | Qwen3-0.6B v3 | 70.7 → 71.4 | 72.8 → 74.1 |
 | Qwen3-4B v3 | 75.9 → 76.6 | 75.9 → 77.6 |
 
+## Window effect on the same 294 Tier-1 commands (clean text / speech / speech + window)
+
+| Router | Clean text | Speech | Speech + window | window cost |
+|---|---|---|---|---|
+| FunctionGemma-270M | 91.2 | 66.0 | 61.9 | -4.1 |
+| Qwen3-0.6B | 94.6 | 68.0 | 68.4 | +0.3 |
+| Qwen3-1.7B | 95.2 | 69.4 | 70.7 | +1.4 |
+| Qwen3-4B | 95.9 | 76.2 | 74.1 | -2.0 |
+| Qwen3-0.6B v3 | 95.6 | 74.1 | 74.1 | +0.0 |
+| Qwen3-4B v3 | 95.2 | 78.9 | 77.6 | -1.4 |
+| Claude Opus 5.5 | 89.8 | 69.0 | 66.3 | -2.7 |
+
 ## Error types (Qwen3-4B; share of all examples in the set)
 
-| Error | Clean text | Noisy speech | Other window open | New tools | New tools + window | Real screens |
+| Error | Clean text | Noisy speech | Speech + window | New tools | New tools + window | Real screens |
 |---|---|---|---|---|---|---|
 | wrong element | 4.7 | 5.4 | 0.0 | 0.0 | 0.0 | 8.1 |
 | wrong argument value | 1.2 | 6.7 | 9.2 | 1.4 | 1.8 | 0.2 |
@@ -60,7 +72,7 @@
 
 ## Error types, Qwen3-4B v2 → v3 (share of all examples)
 
-| Error | Clean text | Noisy speech | Other window open | New tools | New tools + window | Real screens |
+| Error | Clean text | Noisy speech | Speech + window | New tools | New tools + window | Real screens |
 |---|---|---|---|---|---|---|
 | wrong element | 4.7 → 4.0 | 5.4 → 4.7 | 0.0 → 0.0 | 0.0 → 0.0 | 0.0 → 0.0 | 8.1 → 6.3 |
 | wrong argument value | 1.2 → 1.3 | 6.7 → 7.4 | 9.2 → 10.5 | 1.4 → 1.6 | 1.8 → 1.3 | 0.2 → 0.2 |
@@ -84,7 +96,7 @@
 | New tools + window | 30 | 7 | 0.0002 |
 | Noisy speech | 41 | 26 | 0.0864 |
 | Real screens | 42 | 8 | 0.0000 |
-| Other window open | 26 | 9 | 0.0060 |
+| Speech + window | 26 | 9 | 0.0060 |
 | position words, Clean text (n=58) | 67.2 → 72.4 | | |
 | position words, Real screens (n=41) | 51.2 → 70.7 | | |
 
@@ -101,7 +113,7 @@
 | New tools + window | 22 | 10 | 0.0501 |
 | Noisy speech | 31 | 20 | 0.1608 |
 | Real screens | 24 | 6 | 0.0014 |
-| Other window open | 18 | 8 | 0.0755 |
+| Speech + window | 18 | 8 | 0.0755 |
 | position words, Clean text (n=58) | 74.1 → 75.9 | | |
 | position words, Real screens (n=41) | 58.5 → 70.7 | | |
 
