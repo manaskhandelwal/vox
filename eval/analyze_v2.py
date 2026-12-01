@@ -9,6 +9,7 @@ import collections
 import json
 import math
 import random
+import re
 from pathlib import Path
 
 from vox.config import ROOT, RUNS_DIR
@@ -155,6 +156,34 @@ def main() -> None:
                     for s in SETS}
             out["errors_v2_v3"][c] = pair
             md.append(f"| {c} | " + " | ".join(f"{a:.1f} → {b:.1f}" for a, b in pair.values()) + " |")
+    # Paired v2 -> v3 comparison (same examples): exact McNemar test, and commands that name a position
+    pos = re.compile(r"\b(first|second|third|fourth|fifth|last|top|bottom|next|previous|above|below)\b", re.I)
+    out["paired_v2_v3"] = {}
+    for v2, v3, name in (("qwen0.6-s0", "qwen0.6-s0-v3", "Qwen3-0.6B"), ("qwen4-s0", "qwen4-s0-v3", "Qwen3-4B")):
+        if not (runs.get(v2) and runs.get(v3)):
+            continue
+        a = {(r["set"], r["id"], r["input"]): bool(r["exact_snap"]) for r in runs[v2]}
+        b = {(r["set"], r["id"], r["input"]): bool(r["exact_snap"]) for r in runs[v3]}
+        md.append(f"\n## {name} v2 → v3, paired (examples fixed / broken, exact McNemar p)\n")
+        md.append("| Set | fixed | broken | p |\n|---|---|---|---|")
+        res = {}
+        for s in sorted({k[0] for k in a}):
+            ks = [k for k in a if k[0] == s and k in b]
+            n01 = sum(1 for k in ks if not a[k] and b[k])
+            n10 = sum(1 for k in ks if a[k] and not b[k])
+            n = n01 + n10
+            p = min(1.0, 2 * sum(math.comb(n, i) for i in range(min(n01, n10) + 1)) / 2 ** n) if n else 1.0
+            res[s] = {"fixed": n01, "broken": n10, "p": p}
+            md.append(f"| {SET_LABEL.get(s, s)} | {n01} | {n10} | {p:.4f} |")
+        for s in ("clean", "real"):
+            ks = [k for k in a if k[0] == s and k in b and pos.search(k[2])]
+            if ks:
+                res[f"position_{s}"] = {"n": len(ks), "v2": 100 * sum(a[k] for k in ks) / len(ks),
+                                        "v3": 100 * sum(b[k] for k in ks) / len(ks)}
+                md.append(f"| position words, {SET_LABEL[s]} (n={len(ks)}) | {res[f'position_{s}']['v2']:.1f} → "
+                          f"{res[f'position_{s}']['v3']:.1f} | | |")
+        out["paired_v2_v3"][name] = res
+    best = "qwen4-s0-v3" if runs.get("qwen4-s0-v3") else best
     # Per tool (gold first tool), best model, clean + new
     md.append(f"\n## Per-tool exact %, {dict((t, n) for t, n, _ in MODELS)[best]} (clean + new tools, by first gold call)\n")
     md.append("| Tool | n | exact |\n|---|---|---|")
